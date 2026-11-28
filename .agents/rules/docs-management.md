@@ -1,5 +1,6 @@
 ---
-trigger: always_on
+trigger: model_decision
+description: Quy tắc quản lý 3 ngăn kéo tài liệu (.darkworks-ai/), chống trùng lặp, không sinh file rác ngoài gốc, và cập nhật 4 điểm chạm khi chạy /end_session hoặc sửa tài liệu.
 ---
 # DARKWORKS AI DOCUMENTATION MANAGEMENT (docs-management.md)
 @target: Toàn bộ AI Agents | @trigger: /end_session hoặc bất kỳ cập nhật tài liệu nào

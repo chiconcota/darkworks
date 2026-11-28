@@ -58,7 +58,6 @@ darkworks/
 ├── Cargo.toml                       # Cargo Workspace Root
 ├── AGENTS.md                        # Quy chế & Chỉ dẫn vận hành cho AI Agent
 ├── .agents/                         # Buồng lái AI Agent (Rules, Skills, Workflows, Harness)
-│   ├── AGENTS.md                    # Bản sao cấu hình buồng lái
 │   ├── harness/                     # Công cụ kiểm toán offline (audit, lint, sync)
 │   ├── rules/                       # Thiết quân luật kỹ thuật
 │   ├── skills/                      # Cẩm nang kỹ năng tác vụ chuẩn
@@ -123,6 +122,11 @@ flowchart TD
 ---
 
 ## 6. NHẬT KÝ THAY ĐỔI GẦN NHẤT (RECENT LOGS)
+
+- **2026-11-29 (Tối Ưu Rules & Buồng Lái AI Agent — Giảm ~61.4% Token `always_on`):**
+  - Xóa bản sao trùng `.agents/AGENTS.md` và file đóng băng `.darkworks-ai/2-memory/self-improve.md`.
+  - Thu gọn [improve.md](file:///mnt/Data/darkworks/.agents/rules/improve.md) (`1,156` bytes) & [darkworks-system-rules.md](file:///mnt/Data/darkworks/.agents/rules/darkworks-system-rules.md) (`1,764` bytes); chuyển [docs-management.md](file:///mnt/Data/darkworks/.agents/rules/docs-management.md) sang `trigger: model_decision`.
+  - Tách bẫy cục bộ sang `trigger: glob` ([scope-render-gpu.md](file:///mnt/Data/darkworks/.agents/rules/scope-render-gpu.md), [scope-node-graph-ui.md](file:///mnt/Data/darkworks/.agents/rules/scope-node-graph-ui.md)) và đồng bộ `start_session`, `end_session`, [AGENTS.md](file:///mnt/Data/darkworks/AGENTS.md); tổng `always_on` giảm từ `41,175` ➔ `15,898` bytes.
 
 - **2026-11-28 (Ca 2 — `TimeDriver` `Clip01` / `Duration`, `Add as FX Clip` Thông Minh & `Transition` Dùng Chung FilmCraft `apply_scaled`):**
   - Thêm `TimeMode::Clip01` (`0.0 -> 1.0` theo `item.duration` via `DagEvaluator::evaluate_signals_for_clip`) và ô `Duration (s)` đồng bộ 2 chiều với `Speed` trên `TimeDriver` (`node_controls.rs`).

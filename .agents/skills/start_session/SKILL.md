@@ -19,8 +19,7 @@ description: Bắt đầu ca làm việc của Darkworks (Nạp Bộ Nhớ Check
    - Đọc `.darkworks-ai/1-overview/system_map.md` để xác định trạng thái các crate (🔴 / 🟡 / 🟢) và giai đoạn Roadmap hiện tại.
 3. **Sổ Tay Quyết Định Cốt Lõi:**
    - Đọc phần đầu của `.darkworks-ai/2-memory/decision-log.md` (nắm các quyết định kiến trúc đã chốt bất biến).
-4. **Nhật Ký Tự Cải Thiện & Sửa Sai:**
-   - Đọc `.agents/rules/improve.md` để nạp các lỗi hành vi cần tránh và quy tắc an toàn.
+*(Lưu ý: `AGENTS.md` và `.agents/rules/improve.md` đã tự nạp `always_on`; các file `.agents/rules/scope-*.md` sẽ tự kích hoạt theo glob khi mở/sửa crate tương ứng.)*
 
 ---
 

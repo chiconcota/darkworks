@@ -80,7 +80,7 @@ Toàn bộ tài liệu dự án được quản lý trong `.darkworks-ai/`:
 # PHẦN 2: QUY TRÌNH VẬN HÀNH CA KÍP (SYSTEM WORKFLOWS)
 
 ## 1. QUY TRÌNH MỞ PHIÊN (/start_session)
-1. **Khởi động bộ nhớ:** Đọc `.darkworks-ai/2-memory/checkpoint.md`, `system_map.md`, `decision-log.md` và `.agents/rules/improve.md`.
+1. **Khởi động bộ nhớ:** Đọc `.darkworks-ai/2-memory/checkpoint.md`, `system_map.md`, `decision-log.md` (`improve.md` đã nạp `always_on`; `scope-*.md` tự nạp theo glob).
 2. **Xác định tiêu điểm:** Kiểm tra Git branch (`git status`), xác định Crate cần can thiệp.
 3. **Load Crate Memory:** Đọc tài liệu liên đới tại `.darkworks-ai/3-modules/[tên-crate]/architecture.md`.
 4. **Báo cáo sẵn sàng:** Xác nhận trạng thái và xin lệnh thực thi.
@@ -92,7 +92,7 @@ Toàn bộ tài liệu dự án được quản lý trong `.darkworks-ai/`:
    - Ghi sổ `decision-log.md`.
    - Cập nhật `system_map.md` (chuyển đổi trạng thái module và ghi log).
    - Niêm phong `checkpoint.md` (bàn giao tiến độ cho ca sau).
-3. **Bài học kinh nghiệm:** Cập nhật `.agents/rules/improve.md` nếu có lỗi phát sinh sau khi được Người Dùng duyệt.
+3. **Bài học kinh nghiệm:** Lỗi cục bộ/đã có test ghi ở `checkpoint.md`; chỉ xin phép Người Dùng thêm 1–2 dòng guardrail vào `.agents/rules/scope-<miền>.md` hoặc `improve.md` khi là bẫy lặp lại chưa có test/lint chặn, và rà xóa mục đã hết hiệu lực.
 4. **Git Commit:** Xin ý kiến Người Dùng để commit và push.
 
 ## 3. QUY TRÌNH GỠ LỖI NGOẠI KHOA (/debug-workflow)

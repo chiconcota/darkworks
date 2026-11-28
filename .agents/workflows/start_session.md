@@ -6,7 +6,7 @@ description: Bắt đầu ca làm việc của Darkworks (Nạp Bộ Nhớ Check
    - Đọc file `.darkworks-ai/2-memory/checkpoint.md` LÀ BƯỚC ĐẦU TIÊN để nhận bàn giao trạng thái công việc, Git branch, và bug đang làm dở từ phiên trước.
    - Đọc file `.darkworks-ai/1-overview/system_map.md` để nắm cấu trúc tổng thể và tiến độ các Crate.
    - Đọc file `.darkworks-ai/2-memory/decision-log.md` (nắm các quyết định kiến trúc bất biến đã chốt).
-   - Đọc file `.agents/rules/improve.md` để nạp danh sách lỗi hành vi cần tránh và quy tắc an toàn.
+   *(Lưu ý: `improve.md` đã tự nạp `always_on`, không cần đọc lại; `scope-*.md` tự nạp khi đụng crate tương ứng.)*
 
 2. **Xác định tiêu điểm & Nhánh làm việc (Focus & Git Branch Decision):**
    - Kiểm tra nhánh Git hiện tại (`git branch` hoặc `git status`).

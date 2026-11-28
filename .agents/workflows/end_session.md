@@ -22,5 +22,6 @@ Bước 4. **Ghi Sổ Quyết Định & Cập Nhật Bản Đồ Hệ Thống:**
    - Cập nhật `.darkworks-ai/1-overview/system_map.md` (chuyển trạng thái module từ 🔴 ➔ 🟡 ➔ 🟢 và ghi nhật ký ngắn).
 
 Bước 5. **Đánh giá phiên làm việc & Bài học kinh nghiệm:**
-   - Dự thảo bài học kinh nghiệm mới (nếu có) và xin phép Người Dùng trước khi cập nhật vào `.agents/rules/improve.md`.
+   - Lỗi cục bộ hoặc đã khóa bằng test hồi quy chỉ ghi vào `checkpoint.md` (không thêm vào `improve.md`).
+   - Nếu là bẫy dễ lặp lại chưa có test/lint chặn, dự thảo **1–2 dòng** guardrail và xin phép Người Dùng trước khi thêm vào `.agents/rules/scope-<miền>.md` (nếu thuộc crate riêng) hoặc `.agents/rules/improve.md` (nếu toàn cục); đồng thời rà xóa mục đã hết hiệu lực.
    - Hỏi ý kiến Người Dùng về việc `git commit` và `git push`.

@@ -38,9 +38,11 @@ cargo clippy --workspace --all-targets -- -D warnings
 ---
 
 ## BƯỚC 3: ĐÁNH GIÁ PHIÊN & CẬP NHẬT BÀI HỌC KINH NGHIỆM
-- Nếu trong ca phát sinh lỗi thao tác, nhầm lẫn kiến trúc hoặc giải pháp thất bại:
-  - Dự thảo ngắn gọn bài học rút ra và hỏi ý kiến Người Dùng.
-  - Khi được Người Dùng đồng ý, cập nhật bài học mới vào [.agents/rules/improve.md](file:///mnt/Data/darkworks/.agents/rules/improve.md).
+- **Lỗi cục bộ / đã có test hồi quy:** Chỉ ghi vào mục *Lỗi đã giải quyết* của `checkpoint.md` (và `3-modules/[tên-crate]/architecture.md` nếu liên quan luồng kiến trúc). **Không** thêm vào `improve.md`.
+- **Bẫy dễ lặp lại chưa có test/lint chặn:** Dự thảo **1–2 dòng** guardrail ngắn và xin ý kiến Người Dùng trước khi ghi vào đúng file theo phạm vi:
+  - Bẫy riêng của crate/miền ➔ `.agents/rules/scope-<miền>.md` (`trigger: glob`).
+  - Bẫy chung toàn cục ➔ [.agents/rules/improve.md](file:///mnt/Data/darkworks/.agents/rules/improve.md).
+- **Tỉa định kỳ:** Rà xóa các dòng trong `improve.md` / `scope-*.md` đã khóa bằng unit test/lint hoặc qua giai đoạn.
 
 ---
 
