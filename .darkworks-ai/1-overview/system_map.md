@@ -91,7 +91,7 @@ darkworks/
 | **User Interface (4 Panels)** | 🟢 Hoàn Thành | `crates/ui`: Bố cục 4 phân vùng (Bin, Viewport, Inspector, Timeline) 60fps + Video Viewport. | Hoàn thiện phím tắt và phóng to Timeline. |
 | **Media Player & Ring-Buffer** | 🟢 Hoàn Thành | `crates/media`: VA-API probe, LRU FrameCache (<2GB RAM), cpal A/V sync, Ffmpeg 1-hour prefetch worker 60 FPS. | Chuẩn bị tích hợp vào Timeline multi-track. |
 | **Timeline NLE Core** | 🟢 Hoàn Thành | Trục thời gian egui, cắt (Split), xóa (Ripple Delete / Extract), xóa rỗng (Lift), Mark In/Out Lightworks, quản lý `project.json` Hot-Reload. | Chuẩn bị tích hợp vào Node Graph DAG (Phase 3). |
-| **Node Graph Engine (DAG)** | 🟡 Đang Hoàn Thiện (Phase 3.14) | `crates/node-graph-core` (L0), `egui_snarl`, `Ultra Keyer` Pro + 15 `NodeFxOp` GPU Compute (`node_fx.wgsl`), Shared Eyedropper, `Transform2D` Pro GPU (`Uniform`, `Skew`, `ResampleArea`), `TimeDriver (Clip01/Duration)`, `Add as FX Clip` thông minh & `Transition` dùng chung FilmCraft `apply_scaled`, Kho Preset `.preset.json`. | Test nốt các Atomic Nodes còn lại (`ColorGrade`, `BlurSharpen`, `DistortLens`, `AudioReactor`, `Text/Shape`, `CustomWgsl`) trước khi sang `Task 3.9` Thư viện Preset. |
+| **Node Graph Engine (DAG)** | 🟡 Đang Hoàn Thiện (Phase 3.14) | `crates/node-graph-core` (L0), `egui_snarl`, `Ultra Keyer` Pro + 15 `NodeFxOp` GPU Compute (`node_fx.wgsl`), Shared Eyedropper, `Transform2D` Pro GPU (`Uniform`, `Skew`, `ResampleArea`), `TimeDriver (Clip01/Duration)`, `AudioReactor` Pro (`Threshold`/`Offset`/Causal `Decay`/`Shake Out`), `Add as FX Clip` thông minh & `Transition` dùng chung FilmCraft `apply_scaled`, Kho Preset `.preset.json`. | Test thực tế `BlackNode` / Group Node và các Atomic Nodes còn lại trước khi sang `Task 3.9` Thư viện Preset. |
 | **Canvas 2D Node (Vello)** | 🔴 Chưa Làm | Generator Node vẽ chữ Karaoke, hộp thoại, vector trực tiếp lên GPU. | Viết `render_canvas(tick)` bằng Vello. |
 | **Automation & MCP Server** | 🔴 Chưa Làm | Cổng MCP `rmcp` giao tiếp với Antigravity CLI, xử lý lệnh qua JSON. | Mở socket nội bộ lắng nghe lệnh CLI. |
 | **Local AI Worker** | 🔴 Chưa Làm | Luồng chạy Silero VAD (băm khoảng lặng), Whisper subtitle, và Visual AI (Face Swap / Rembg). | Tích hợp `ort` ONNX GPU runtime. |
@@ -122,6 +122,11 @@ flowchart TD
 ---
 
 ## 6. NHẬT KÝ THAY ĐỔI GẦN NHẤT (RECENT LOGS)
+
+- **2026-11-29 (Ca 2 — Nâng Cấp `AudioReactor` Beat-Sync Pro & Chuẩn Hóa Helper RMS/dB Cho `Auto Cut Silence`):**
+  - Bổ sung `threshold`, `offset`, `decay`, `shake` (`#[serde(default)]`) và cổng ra thứ 3 `Shake Out` (`Scalar`, pin `2`) trên `DarkNode::AudioReactor` ([node.rs](file:///mnt/Data/darkworks/crates/node-graph-core/src/node.rs), [evaluator.rs](file:///mnt/Data/darkworks/crates/node-graph-core/src/evaluator.rs)); cập nhật `EvaluationContext::pin_scalar_outputs` và `lookup_scalar` để 1 node `AudioReactor` lái đồng thời `Scale Mod` (`Offset = 1.0`), `Pos Mod` (`Shake ±`), và `Rot Mod` (`Shake Out`).
+  - Nâng cấp `compute_audio_rms_map` ([signals.rs](file:///mnt/Data/darkworks/crates/render/src/nodes/signals.rs)) sang đường bao nhân quả Attack (`Smooth`) / Release (`Decay`) và export `mono_rms_peak` + `linear_rms_to_db` qua [nodes.rs](file:///mnt/Data/darkworks/crates/render/src/nodes.rs) để làm nền cho `ActionNode -> Auto Cut Silence` thuần RMS/dB (bỏ Silero VAD theo chỉ đạo Giám Đốc).
+  - Bổ sung UI controls & pin `Shake Out` trong [viewer.rs](file:///mnt/Data/darkworks/crates/node-graph/src/viewer.rs) và [node_controls.rs](file:///mnt/Data/darkworks/crates/node-graph/src/node_controls.rs); toàn bộ `322` tests (`node-graph-core`, `node-graph`, `render`), `clippy`, `xtask layers`, và `audit.py` đạt 100% PASS.
 
 - **2026-11-29 (Tối Ưu Rules & Buồng Lái AI Agent — Giảm ~61.4% Token `always_on`):**
   - Xóa bản sao trùng `.agents/AGENTS.md` và file đóng băng `.darkworks-ai/2-memory/self-improve.md`.

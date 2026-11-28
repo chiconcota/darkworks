@@ -468,6 +468,10 @@ pub fn render_node_body_for(node_id: NodeId, node: &mut DarkNode, ui: &mut Ui) {
                 smooth,
                 vec2_axis,
                 track_name,
+                threshold,
+                offset,
+                decay,
+                shake,
             } => {
                 Grid::new(("au_grid", node_ptr)).num_columns(2).spacing([8.0, 4.0]).show(ui, |ui| {
                     ui.label("Track:");
@@ -501,14 +505,26 @@ pub fn render_node_body_for(node_id: NodeId, node: &mut DarkNode, ui: &mut Ui) {
                     ui.label("Mult:");
                     drag_val(ui, DragValue::new(multiplier).range(0.1..=10.0).speed(0.05));
                     ui.end_row();
+                    ui.label("Offset:");
+                    drag_val(ui, DragValue::new(offset).range(-10.0..=10.0).speed(0.05));
+                    ui.end_row();
+                    ui.label("Thresh:");
+                    drag_val(ui, DragValue::new(threshold).range(0.0..=0.95).speed(0.01));
+                    ui.end_row();
                     ui.label("Smooth:");
                     drag_val(ui, DragValue::new(smooth).range(0.0..=1.0).speed(0.01));
+                    ui.end_row();
+                    ui.label("Decay:");
+                    drag_val(ui, DragValue::new(decay).range(0.0..=1.0).speed(0.01));
                     ui.end_row();
                     ui.label("Vec2 X/Y:");
                     ui.horizontal(|ui| {
                         drag_val(ui, DragValue::new(&mut vec2_axis[0]).speed(1.0));
                         drag_val(ui, DragValue::new(&mut vec2_axis[1]).speed(1.0));
                     });
+                    ui.end_row();
+                    ui.label("Shake:");
+                    ui.checkbox(shake, "± Oscillate");
                     ui.end_row();
                 });
             }

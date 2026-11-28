@@ -52,10 +52,28 @@ pub struct EvaluationContext {
     pub audio_rms_peak: f32,
     /// Bảng lưu giá trị số thực tính toán được tại mỗi Node (NodeId -> f32).
     pub scalar_outputs: HashMap<usize, f32>,
+    /// Bảng lưu giá trị số thực theo từng chân Output `(NodeId, OutPin) -> f32`.
+    pub pin_scalar_outputs: HashMap<(usize, usize), f32>,
     /// Bảng lưu giá trị Vector 2D (NodeId -> [f32; 2]).
     pub vec2_outputs: HashMap<usize, [f32; 2]>,
     /// Bảng lưu màu sắc Color (NodeId -> [f32; 4]).
     pub color_outputs: HashMap<usize, [f32; 4]>,
+}
+
+fn gate_audio_level(raw: f32, threshold: f32) -> f32 {
+    let th = threshold.clamp(0.0, 0.99);
+    if raw <= th {
+        0.0
+    } else {
+        ((raw - th) / (1.0 - th)).clamp(0.0, 1.0)
+    }
+}
+
+fn shake_osc(t_sec: f64) -> [f32; 3] {
+    let ox = ((t_sec * 37.0).sin() * 0.65 + (t_sec * 79.3 + 1.1).sin() * 0.35) as f32;
+    let oy = ((t_sec * 43.0 + 2.3).sin() * 0.65 + (t_sec * 89.7 + 0.7).sin() * 0.35) as f32;
+    let orot = ((t_sec * 31.0 + 1.7).sin() * 0.70 + (t_sec * 67.1 + 3.1).sin() * 0.30) as f32;
+    [ox, oy, orot]
 }
 
 /// Bộ đánh giá và thực thi đồ thị DAG thuần dữ liệu.
@@ -200,6 +218,7 @@ impl DagEvaluator {
             timeline_time_sec,
             audio_rms_peak,
             scalar_outputs: HashMap::new(),
+            pin_scalar_outputs: HashMap::new(),
             vec2_outputs: HashMap::new(),
             color_outputs: HashMap::new(),
         };
@@ -238,13 +257,26 @@ impl DagEvaluator {
                 DarkNode::AudioReactor {
                     multiplier,
                     vec2_axis,
+                    threshold,
+                    offset,
+                    shake,
                     ..
                 } => {
-                    let rms = per_node_audio.get(&idx).copied().unwrap_or(audio_rms_peak);
-                    let val = (rms * multiplier).clamp(0.0, 10.0);
-                    ctx.scalar_outputs.insert(idx, val);
-                    ctx.vec2_outputs
-                        .insert(idx, [val * vec2_axis[0], val * vec2_axis[1]]);
+                    let raw_rms = per_node_audio.get(&idx).copied().unwrap_or(audio_rms_peak);
+                    let gated = gate_audio_level(raw_rms, *threshold);
+                    let dyn_amp = gated * multiplier;
+                    let peak_val = (*offset + dyn_amp).clamp(-10.0, 10.0);
+                    ctx.scalar_outputs.insert(idx, peak_val);
+                    ctx.pin_scalar_outputs.insert((idx, 0), peak_val);
+                    let [ox, oy, orot] = shake_osc(timeline_time_sec);
+                    let vec2_out = if *shake {
+                        [ox * dyn_amp * vec2_axis[0], oy * dyn_amp * vec2_axis[1]]
+                    } else {
+                        [dyn_amp * vec2_axis[0], dyn_amp * vec2_axis[1]]
+                    };
+                    ctx.vec2_outputs.insert(idx, vec2_out);
+                    ctx.pin_scalar_outputs
+                        .insert((idx, 2), (orot * dyn_amp).clamp(-10.0, 10.0));
                 }
                 DarkNode::ShapeGenerator { color, size, .. } => {
                     ctx.color_outputs.insert(idx, *color);
@@ -405,5 +437,53 @@ mod tests {
         assert!(!hint.has_clip01_driver);
         assert_eq!(hint.transition_tracks, vec!["V1".to_string(), "V2".to_string()]);
         assert!(hint.driver_duration_sec.is_some_and(|d| (d - 2.0).abs() < 1e-4));
+    }
+
+    #[test]
+    fn audio_reactor_threshold_offset_and_bipolar_shake() {
+        let doc = NodeGraphDoc {
+            nodes: vec![NodeEntry {
+                id: 0,
+                pos: [0.0, 0.0],
+                node: DarkNode::AudioReactor {
+                    band: crate::node_fx_types::AudioBand::Bass,
+                    multiplier: 0.5,
+                    smooth: 0.0,
+                    vec2_axis: [20.0, 10.0],
+                    track_name: "Master".into(),
+                    threshold: 0.5,
+                    offset: 1.0,
+                    decay: 0.2,
+                    shake: true,
+                },
+                custom_title: None,
+            }],
+            wires: Vec::new(),
+            groups: Vec::new(),
+        };
+        let plan = DagEvaluator::build_execution_plan(&doc).expect("valid plan");
+
+        // Dưới ngưỡng threshold (0.3 <= 0.5) => Peak = offset (1.0), Vec2 = [0, 0], Shake Out = 0.0
+        let below = DagEvaluator::evaluate_signals_for_clip(&plan, 0.5, 4.0, 0.3, &HashMap::new());
+        assert!((below.pin_scalar_outputs[&(0, 0)] - 1.0).abs() < 1e-6);
+        assert_eq!(below.vec2_outputs[&0], [0.0, 0.0]);
+        assert!((below.pin_scalar_outputs[&(0, 2)]).abs() < 1e-6);
+
+        // Vượt ngưỡng (1.0 > 0.5) => Peak = 1.0 + 1.0 * 0.5 = 1.5; Shake dao động âm/dương theo t
+        let mut saw_neg_x = false;
+        let mut saw_pos_x = false;
+        for step in 0..20 {
+            let t = 0.1 + step as f64 * 0.017;
+            let ctx = DagEvaluator::evaluate_signals_for_clip(&plan, t, 4.0, 1.0, &HashMap::new());
+            assert!((ctx.pin_scalar_outputs[&(0, 0)] - 1.5).abs() < 1e-6);
+            let vx = ctx.vec2_outputs[&0][0];
+            if vx < -0.5 {
+                saw_neg_x = true;
+            }
+            if vx > 0.5 {
+                saw_pos_x = true;
+            }
+        }
+        assert!(saw_neg_x && saw_pos_x, "Shake mode must oscillate both negative and positive");
     }
 }

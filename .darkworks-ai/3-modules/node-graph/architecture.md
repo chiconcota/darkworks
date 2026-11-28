@@ -1,6 +1,6 @@
 # MODULE KIẾN TRÚC: NODE GRAPH & GPU COMPOSITOR (node-graph/architecture.md)
 @crate: `crates/node-graph-core` (L0) + `crates/node-graph` (L5) + `crates/render/src/node_graph.rs` & `nodes/` (L2) + `crates/gpu/src/{node_fx.rs, node_fx.wgsl, custom_wgsl.rs}` (L3)
-@engine: egui_snarl + wgpu + crates/text | @status: 🟢 Hoàn Thành `TimeDriver` (`Clip01`/`Duration`), `Add as FX Clip` Thông Minh & `Transition` Dùng Chung `transitions::apply_scaled` FilmCraft (Chờ test thêm các Atomic Nodes còn lại)
+@engine: egui_snarl + wgpu + crates/text | @status: 🟢 Nâng Cấp `AudioReactor` (Threshold/Offset/Decay/Shake Out) & Sẵn Sàng Test `BlackNode`/Group Node
 
 ## 1. VAI TRÒ & TRÁCH NHIỆM
 Đây là trái tim đồ họa phân biệt Darkworks với FilmCraft và Premiere truyền thống. Module này thay thế hoàn toàn danh sách tuyến tính `Vec<EffectInstance>` bằng mạng lưới đồ thị có hướng không chu trình (Directed Acyclic Graph - DAG), hỗ trợ các container đóng gói (Black Node), trạm tự động hóa quy trình (Action Node), công cụ tổ chức canvas ComfyUI Style, và khả năng mở rộng vô hạn qua Code Node (Custom WGSL JIT Shader).
@@ -27,7 +27,7 @@
   10. `CropMask`: Cắt xén 4 cạnh và làm mềm viền `feather` *(đã quy hoạch nâng cấp Cách 1 trong Phase 4 `Task 4.7`: thêm `Bezier / Pen Mask` nối `masks.rs` & `mask.wgsl` + `Matte Out`)*.
   11. `Blend`: Trộn 2 lớp hình ảnh với đầy đủ 27 chế độ hòa trộn của `filmcraft_render::Blend` (`BlendMode::ALL`, giữ `Add` tương thích ngược) và 3 cổng `Background`, `Foreground`, `Mask`; hỗ trợ pass-through / `AlphaAdjust` trên GPU khi nối 1 đầu.
   12. `Transition`: Chuyển cảnh 8 kiểu (`CrossDissolve`, `LinearWipe`, `Slide`, `Iris`, `ZoomPush`, `DipBlack`, `DipWhite`, `BlurDissolve`) kèm `direction`, `progress`, `feather`; dùng chung động cơ `crate::transitions::apply_scaled` của FilmCraft (`film_dissolve`, `linear_wipe`, `push`, `iris_round`, `motion_camera`, `dip_to_color`, `blur_dissolve`), hỗ trợ cả 2 clip gối đầu lẫn 1 clip chuyển sang đen. Kết hợp `NodeGraphDoc::overlay_hint()` trong `createOverlayClip` để tự động căn độ dài/vị trí FX Clip theo `Mark In/Out` > `TimeDriver` > vùng giao nhau (`Overlap`) > mặc định `2.0s`.
-  13. `AudioReactor`: Đọc RMS theo dải tần từ `Master Mix`, `Linked Audio` (`item.link`), hoặc track `A1..A4`, xuất `Peak Value (Scalar)` & `Vec2 Out (Vec2)` (điều khiển tuyến tính stops phơi sáng `Exp Mod * 2.5`).
+  13. `AudioReactor`: Đọc RMS/Envelope nhân quả (`Smooth` điều khiển Attack, `Decay` điều khiển đuôi thả mượt, không phồng trước nhịp trống) theo dải tần (`SubBass`, `Bass`, `LowMid`, `HighMid`, `Treble`, `MasterPeak`) từ `Master Mix`, `Linked Audio` hoặc track `A1..A4`. Hỗ trợ `Threshold` (ngưỡng cắt beat), `Offset` (giữ nền `1.0` cho `Transform2D -> Scale Mod`), chế độ `Shake (± Oscillate)` cho `Vec2 Out` (pin `1`), và chân thứ 3 `Shake Out` (`Scalar`, pin `2`) đọc qua `pin_scalar_outputs` để lái `Rot Mod` đồng thời; đồng thời export `mono_rms_peak` & `linear_rms_to_db` trong `crates/render/src/nodes.rs` làm nền cho `Auto Cut Silence` thuần RMS/dB sau này.
   14. `ActionNode`: Trạm tự động hóa quy trình, nút `[ ▶ RUN WORKFLOW ]` gọi lệnh `Session::execute`, hoàn tác `Ctrl + Z`.
   15. `BlackNode`: Đóng gói cụm nodes thành 1 hộp đen, bộc lộ `Exposed Pins`, xuất/nạp `.preset.json`.
   16. `CustomWgsl`: Nhúng khung soạn code WGSL (kèm mẫu `fn fs_main` mặc định từ menu), wgpu JIT-compile < 2ms, tự động parse reflection biến `uniform`.
@@ -71,11 +71,11 @@
 
 ## 3. CẤU TRÚC PHÂN TẦNG SOURCE CODE
 ```text
-crates/node-graph-core/    # Layer 0 (không egui): doc.rs (181d), evaluator.rs (409d), node.rs (555d), node_fx_types.rs (281d), preset.rs, wgsl_parser.rs
-crates/node-graph/         # Layer 5 (egui_snarl UI): doc.rs, node_controls.rs (563d), node_controls_fx.rs (405d), viewer.rs (598d), preset.rs, history.rs, group.rs
+crates/node-graph-core/    # Layer 0 (không egui): doc.rs (181d), evaluator.rs (489d), node.rs (589d), node_fx_types.rs (281d), preset.rs, wgsl_parser.rs
+crates/node-graph/         # Layer 5 (egui_snarl UI): doc.rs, node_controls.rs (579d), node_controls_fx.rs (405d), viewer.rs (599d), preset.rs, history.rs, group.rs
 crates/render/src/
 ├── node_graph.rs          # DAG execution dispatcher (480d: đường đa nhánh / Garbage Matte / Matte Out / clip_duration_sec)
-├── node_graph_tests.rs    # Unit tests cho eval_item_graph & Transition FilmCraft parity (381d)
+├── node_graph_tests.rs    # Unit tests cho eval_item_graph, AudioReactor & Transition parity (481d)
 └── nodes/
     ├── gpu_plan.rs        # Graph planner/scheduler (389d): Apply to Clip, Single-wired Blend, Blend(V1/All Below), AdjustmentLayer
     ├── gpu_plan_tests.rs  # Unit tests cho GPU planner (578d)
@@ -84,7 +84,7 @@ crates/render/src/
     ├── color.rs           # ColorGrade & Keyer (CPU + push_*_gpu_op, 383d)
     ├── blur_distort.rs    # BlurSharpen & DistortLens (CPU + push_*_gpu_ops, 450d)
     ├── transform_blend.rs # Transform2D (Resample/ResampleArea/Skew), CropMask, Blend, Transition -> FilmCraft apply_scaled (308d)
-    └── shape.rs / text.rs / signals.rs
+    └── shape.rs / text.rs / signals.rs (524d)
 crates/gpu/src/            # node_fx.rs (198d) + node_fx.wgsl (526d), fx.rs + fx.wgsl, custom_wgsl.rs
 crates/engine/src/node_graph.rs # Lệnh Session::execute (nodeGraph.*, 661d)
 crates/ui-egui/src/panels/ # node_graph*, node_graph_bridge.rs (401d), monitor.rs (Shared Eyedropper)

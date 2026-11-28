@@ -438,8 +438,8 @@ impl SnarlViewer<DarkNode> for DarkworksViewer {
     fn outputs(&mut self, node: &DarkNode) -> usize {
         match node {
             DarkNode::Output | DarkNode::StickyNote { .. } => 0,
+            DarkNode::AudioReactor { .. } => 3, // 0: Peak Value, 1: Vec2 Out, 2: Shake Out
             DarkNode::TimeDriver { .. }
-            | DarkNode::AudioReactor { .. }
             | DarkNode::Keyer { .. } => 2, // Keyer: 0 = Texture Out, 1 = Matte Out
 
             DarkNode::VideoInput { .. }
@@ -557,7 +557,8 @@ impl SnarlViewer<DarkNode> for DarkworksViewer {
             },
             DarkNode::AudioReactor { .. } => match pin.id.output {
                 0 => ("Peak Value", NodeDataType::AudioFloat),
-                _ => ("Vec2 Out", NodeDataType::Vec2),
+                1 => ("Vec2 Out", NodeDataType::Vec2),
+                _ => ("Shake Out", NodeDataType::Scalar),
             },
             DarkNode::ActionNode { .. } => ("Flow Out", NodeDataType::ActionFlow),
             DarkNode::Reroute { data_type } => ("Out", *data_type),

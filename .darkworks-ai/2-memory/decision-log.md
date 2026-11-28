@@ -412,3 +412,12 @@
   2. **Nạp theo đúng ngữ cảnh (`glob` & `model_decision`):** Đưa bẫy riêng từng vùng về `.agents/rules/scope-render-gpu.md` (`**/crates/render/**, **/crates/gpu/**`) và `.agents/rules/scope-node-graph-ui.md` (`**/crates/node-graph/**, **/crates/ui-egui/**, **/vendor/egui-snarl/**`); chuyển `docs-management.md` sang `trigger: model_decision`.
   3. **Đồng bộ vòng đời ca làm việc:** Cập nhật `start_session`, `end_session` (`skills/` & `workflows/`) và `AGENTS.md` để không đọc lại `improve.md` thừa và áp dụng nguyên tắc "Vào kỹ – Ra định kỳ" (hễ đã khóa bằng test/lint hoặc qua phase thì xóa khỏi rule).
 - **Kết quả:** Tổng dung lượng `always_on` giảm từ `41,175` bytes xuống `15,898` bytes (~61.4%).
+
+### 45. Nâng Cấp `AudioReactor` Chuẩn Beat-Sync (`Threshold`, `Offset`, Causal `Decay`, `Shake Out`) & Chốt `Auto Cut Silence` Thuần RMS/dB Không Dùng Silero VAD (2026-11-29)
+- **Bối cảnh & Nhu cầu:**
+  - Người dùng test `AudioReactor` cho các hiệu ứng giật theo nhịp kiểu CapCut nhận thấy 3 hạn chế: (a) `Scale Mod` của `Transform2D` nhân trực tiếp từ `0.0` làm video co rúm khi im lặng, (b) thiếu `Threshold` cắt tạp âm nền & `Attack/Decay` nhân quả, và (c) `Vec2 Out` / `Rot Mod` chỉ giật 1 chiều dương thay vì lắc âm/dương (`±`).
+  - Đồng thời Giám Đốc chốt **không dùng Silero VAD / AI** cho tính năng `ActionNode -> Auto Cut Silence`, chỉ dùng đo ngưỡng RMS/dB thuần túy trên sóng PCM (siêu nhẹ, không phụ thuộc ONNX).
+- **Quyết định kiến trúc & Giải pháp:**
+  1. **Nâng cấp `DarkNode::AudioReactor` tương thích ngược (`#[serde(default)]`):** Bổ sung `threshold`, `offset`, `decay`, `shake`, và cổng Output thứ 3 **`Shake Out` (`Scalar`, pin `2`)** vào `crates/node-graph-core/src/node.rs` + `evaluator.rs` (`EvaluationContext::pin_scalar_outputs`, dao động lắc xác định theo `timeline_time_sec`).
+  2. **Envelope Nhân Quả & Chia Sẻ Helper RMS/dB (`crates/render/src/nodes/signals.rs`):** Đổi `compute_audio_rms_map` sang bộ dò đường bao nhân quả (`Smooth` điều khiển Attack `2..122ms`, `Decay` điều khiển Release `15..465ms`), cập nhật `lookup_scalar` đọc theo `(src_id, out_pin)`, và export `mono_rms_peak` + `linear_rms_to_db` qua `crates/render/src/nodes.rs` để tái sử dụng trực tiếp cho `Auto Cut Silence` trong `crates/engine`.
+  3. **Giao diện `AudioReactor` (`viewer.rs`, `node_controls.rs`):** Hiển thị 3 chân Output (`Peak Value`, `Vec2 Out`, `Shake Out`) và các ô `Offset`, `Thresh`, `Decay`, `Shake (± Oscillate)`.

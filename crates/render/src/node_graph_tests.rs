@@ -379,3 +379,103 @@ fn transition_uses_filmcraft_engine_without_shrunken_border_artifacts() {
         assert!(single.get(32, 18)[3] < 0.01, "single-clip transition {ty:?} at p=1.0 fades cleanly to empty/black");
     }
 }
+
+#[test]
+fn audio_reactor_causal_decay_and_threshold_gate_work_on_transient_kick() {
+    use std::sync::Arc;
+    use darkworks_node_graph_core::AudioBand;
+    use filmcraft_frame::{AudioBuffer, VideoFrame};
+    use filmcraft_media::{AudioStreamInfo, MediaError, MediaInfo, MediaKind, MediaSource};
+    use filmcraft_project::{MediaClip, MediaRef};
+
+    struct KickSrc(MediaInfo);
+    impl MediaSource for KickSrc {
+        fn info(&self) -> &MediaInfo { &self.0 }
+        fn video_frame(&self, _: filmcraft_media::FrameRequest) -> filmcraft_media::Result<Arc<VideoFrame>> {
+            Err(MediaError::NoStream("video"))
+        }
+        fn audio(&self, start: i64, frames: usize, sr: u32) -> filmcraft_media::Result<AudioBuffer> {
+            let ch: Vec<f32> = (0..frames).map(|i| {
+                let t = (start + i as i64) as f32 / sr.max(1) as f32;
+                if (1.00..=1.06).contains(&t) {
+                    0.85 * (std::f32::consts::TAU * 90.0 * t).sin()
+                } else {
+                    0.0
+                }
+            }).collect();
+            Ok(AudioBuffer { sample_rate: sr, channels: vec![ch.clone(), ch] })
+        }
+    }
+
+    let mut p = Project::new("kick_test");
+    let rate = FrameRate::FPS_24;
+    let dur = Tick::from_seconds_f64(3.0);
+    let seq_id = p.new_sequence("s", SequenceSettings { width: 16, height: 16, ..Default::default() }, 1, 1, None);
+    let a1_info = MediaInfo {
+        name: "kick.mp3".into(),
+        kind: MediaKind::AudioOnly,
+        duration: dur,
+        video: None,
+        audio_streams: vec![AudioStreamInfo { sample_rate: 48_000, channels: 2, codec: "MP3".into(), bits_per_sample: None }],
+        container: "MP3".into(),
+        start_timecode: None,
+        file_size: None,
+    };
+    let a1_item = p.add_item("kick.mp3", Label::Green, ItemKind::Media(Box::new(MediaClip {
+        media: MediaRef::File { path: "kick.mp3".into() },
+        info: a1_info.clone(),
+        interpret: Default::default(),
+        mark_in: None, mark_out: None, markers: vec![], offline: false, proxy: None, identity: None,
+    })), None);
+    let a1_ti = p.make_track_item(a1_item, TrackKind::Audio, Tick::ZERO, TimeRange::new(Tick::ZERO, dur), rate).expect("a1");
+    p.sequence_mut(seq_id).expect("seq").audio_tracks[0].items.push(a1_ti);
+
+    let doc = NodeGraphDoc {
+        nodes: vec![
+            NodeEntry {
+                id: 0,
+                pos: [0.0, 0.0],
+                node: DarkNode::AudioReactor {
+                    band: AudioBand::Bass,
+                    multiplier: 1.0,
+                    smooth: 0.0,
+                    vec2_axis: [0.0, 0.0],
+                    track_name: "A1".into(),
+                    threshold: 0.1,
+                    offset: 0.0,
+                    decay: 0.4,
+                    shake: false,
+                },
+                custom_title: None,
+            },
+        ],
+        wires: Vec::new(),
+        groups: Vec::new(),
+    };
+    let plan = DagEvaluator::build_execution_plan(&doc).expect("plan");
+    let src: filmcraft_media::SharedSource = Arc::new(KickSrc(a1_info));
+    let provider = |id: filmcraft_project::ItemId| (id == a1_item).then(|| src.clone());
+    let dummy_ti: TrackItem = serde_json::from_value(serde_json::json!({
+        "id": 99, "item": 1, "name": "v1", "label": "Iris", "start": 0, "duration": dur.0, "source_in": 0,
+        "speed": 1.0, "enabled": true, "effects": []
+    })).expect("dummy_ti");
+    let seq = p.sequence(seq_id).expect("seq");
+
+    let before = crate::nodes::compute_audio_rms_map(&p, seq, &dummy_ti, Tick::from_seconds_f64(0.95), &plan, &provider)[&0];
+    let hit = crate::nodes::compute_audio_rms_map(&p, seq, &dummy_ti, Tick::from_seconds_f64(1.04), &plan, &provider)[&0];
+    let tail = crate::nodes::compute_audio_rms_map(&p, seq, &dummy_ti, Tick::from_seconds_f64(1.16), &plan, &provider)[&0];
+    assert!(before < 0.01, "causal envelope must not leak before kick ({before})");
+    assert!(hit > 0.45, "kick hit must rise rapidly ({hit})");
+    assert!(tail > 0.15 && tail < hit, "decay tail must fall smoothly after kick ({tail} vs {hit})");
+
+    // Kiểm chứng helper dùng chung cho Auto Cut Silence tương lai (mono_rms_peak + linear_rms_to_db)
+    let buf = AudioBuffer {
+        sample_rate: 48_000,
+        channels: vec![vec![0.0; 256], vec![0.5; 256]],
+    };
+    let (rms, peak) = crate::nodes::mono_rms_peak(&buf, 0, 256);
+    assert!((rms - 0.25).abs() < 1e-5);
+    assert!((peak - 0.25).abs() < 1e-5);
+    assert!((crate::nodes::linear_rms_to_db(rms) - (-12.0412)).abs() < 0.05);
+    assert_eq!(crate::nodes::linear_rms_to_db(0.0), -120.0);
+}

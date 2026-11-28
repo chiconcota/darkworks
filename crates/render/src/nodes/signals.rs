@@ -221,45 +221,58 @@ fn resolve_audio_buffer(
     }
 }
 
-/// Tính RMS riêng cho từng `AudioReactor` node theo nguồn track (`Master`/`Linked`/`A1`/`A2`...), `band` và `smooth`.
-pub(crate) fn compute_audio_rms_map(
-    project: &Project,
-    seq: &Sequence,
-    current_item: &TrackItem,
-    t: Tick,
-    plan: &DagDocPlan,
-    sources: &dyn SourceProvider,
-) -> HashMap<usize, f32> {
-    let mut reactors: Vec<(usize, AudioBand, f32, String)> = Vec::new();
-    let mut max_smooth = 0.0f32;
-    for s in &plan.steps {
-        if let DarkNode::AudioReactor {
-            band,
-            smooth,
-            track_name,
-            ..
-        } = &s.node
-        {
-            let sm = smooth.clamp(0.0, 1.0);
-            max_smooth = max_smooth.max(sm);
-            reactors.push((s.node_id, *band, sm, track_name.clone()));
+/// Quy đổi biên độ RMS tuyến tính `[0.0..=1.0]` sang dBFS (`-120.0..=0.0`), dùng chung cho `AudioReactor` & Auto Cut Silence.
+#[must_use]
+pub fn linear_rms_to_db(rms: f32) -> f32 {
+    if rms <= 1e-6 {
+        -120.0
+    } else {
+        (20.0 * rms.log10()).clamp(-120.0, 0.0)
+    }
+}
+
+/// Đo `(rms, peak)` gộp mono trên lát `[start..end]` của [`AudioBuffer`], dùng chung cho `AudioReactor` & Auto Cut Silence.
+#[must_use]
+pub fn mono_rms_peak(buf: &AudioBuffer, start: usize, end: usize) -> (f32, f32) {
+    let Some(ch0) = buf.channels.first() else {
+        return (0.0, 0.0);
+    };
+    let hi = end.min(ch0.len());
+    let lo = start.min(hi);
+    if lo >= hi {
+        return (0.0, 0.0);
+    }
+    let ch1 = buf.channels.get(1);
+    let mut sum_sq = 0.0f64;
+    let mut peak = 0.0f32;
+    for (i, &c0) in ch0.iter().enumerate().take(hi).skip(lo) {
+        let s = ch1.map_or(c0, |c1| 0.5 * (c0 + c1[i]));
+        let a = s.abs();
+        if a > peak {
+            peak = a;
         }
+        sum_sq += (s as f64) * (s as f64);
     }
-    let mut result = HashMap::new();
-    if reactors.is_empty() {
-        return result;
+    let rms = (sum_sq / (hi - lo) as f64).sqrt() as f32;
+    (rms, peak)
+}
+
+fn measure_band_envelope(
+    buf: &AudioBuffer,
+    band: AudioBand,
+    smooth: f32,
+    decay: f32,
+    warmup: usize,
+) -> f32 {
+    let Some(ch0) = buf.channels.first() else {
+        return 0.0;
+    };
+    let n = ch0.len();
+    if n == 0 {
+        return 0.0;
     }
-
-    let sr = seq.settings.sample_rate.max(8000);
-    let win_frames = (1536.0 + max_smooth * 2560.0).round() as usize;
-    let warmup = 2048usize;
-    let total_frames = warmup + win_frames;
-    let start = ((t.seconds() * sr as f64).round() as i64)
-        .saturating_sub((win_frames / 2) as i64)
-        .saturating_sub(warmup as i64);
-    let win = AudioWin { start, frames: total_frames, sr };
-
-    let dt = 1.0 / sr as f32;
+    let sr = buf.sample_rate.max(8000) as f32;
+    let dt = 1.0 / sr;
     let rc_alpha = |hz: f32| -> f32 {
         let rc = 1.0 / (std::f32::consts::TAU * hz.max(1.0));
         dt / (rc + dt)
@@ -269,8 +282,116 @@ pub(crate) fn compute_audio_rms_map(
     let a_lmid = rc_alpha(450.0);
     let a_hmid = rc_alpha(2400.0);
 
+    let ch1 = buf.channels.get(1);
+    let measure_start = warmup.min(n.saturating_sub(1));
+    let hop = 256usize;
+    let tau_att = 0.002 + smooth.clamp(0.0, 1.0) * 0.120;
+    let tau_dec = 0.015 + decay.clamp(0.0, 1.0).max(smooth.clamp(0.0, 1.0) * 0.4) * 0.450;
+
+    let mut env = 0.0f32;
+    let mut sum_sq = 0.0f64;
+    let mut peak = 0.0f32;
+    let mut count = 0usize;
+    let mut lp1 = 0.0f32;
+    let mut lp2 = 0.0f32;
+    let mut lp_low = 0.0f32;
+
+    for (i, &c0) in ch0.iter().enumerate() {
+        let s = ch1.map_or(c0, |c1| 0.5 * (c0 + c1[i]));
+        let val = match band {
+            AudioBand::MasterPeak => s,
+            AudioBand::SubBass => {
+                lp1 += a_sub * (s - lp1);
+                lp2 += a_sub * (lp1 - lp2);
+                lp2
+            }
+            AudioBand::Bass => {
+                lp1 += a_bass * (s - lp1);
+                lp2 += a_bass * (lp1 - lp2);
+                lp2
+            }
+            AudioBand::LowMid => {
+                lp1 += a_lmid * (s - lp1);
+                lp_low += a_bass * (s - lp_low);
+                lp1 - lp_low
+            }
+            AudioBand::HighMid => {
+                lp1 += a_hmid * (s - lp1);
+                lp_low += a_lmid * (s - lp_low);
+                lp1 - lp_low
+            }
+            AudioBand::Treble => {
+                lp1 += a_hmid * (s - lp1);
+                s - lp1
+            }
+        };
+        if i >= measure_start {
+            let abs_v = val.abs();
+            if abs_v > peak {
+                peak = abs_v;
+            }
+            sum_sq += (val as f64) * (val as f64);
+            count += 1;
+            if count >= hop || i + 1 == n {
+                let rms = (sum_sq / count.max(1) as f64).sqrt() as f32;
+                let energy = 0.55 * rms + 0.45 * peak;
+                let level = (energy * 2.4).powf(0.85).clamp(0.0, 1.0);
+                let dt_block = count as f32 / sr;
+                let tau = if level > env { tau_att } else { tau_dec };
+                let alpha = 1.0 - (-dt_block / tau).exp();
+                env += alpha * (level - env);
+                sum_sq = 0.0;
+                peak = 0.0;
+                count = 0;
+            }
+        }
+    }
+    env.clamp(0.0, 1.0)
+}
+
+/// Tính RMS/Envelope nhân quả riêng cho từng `AudioReactor` node theo nguồn track, `band`, `smooth` và `decay`.
+pub(crate) fn compute_audio_rms_map(
+    project: &Project,
+    seq: &Sequence,
+    current_item: &TrackItem,
+    t: Tick,
+    plan: &DagDocPlan,
+    sources: &dyn SourceProvider,
+) -> HashMap<usize, f32> {
+    let mut reactors: Vec<(usize, AudioBand, f32, f32, String)> = Vec::new();
+    let mut max_lookback_sec = 0.08f32;
+    for s in &plan.steps {
+        if let DarkNode::AudioReactor {
+            band,
+            smooth,
+            decay,
+            track_name,
+            ..
+        } = &s.node
+        {
+            let sm = smooth.clamp(0.0, 1.0);
+            let dc = decay.clamp(0.0, 1.0);
+            max_lookback_sec = max_lookback_sec.max(0.08 + dc.max(sm * 0.4) * 0.48);
+            reactors.push((s.node_id, *band, sm, dc, track_name.clone()));
+        }
+    }
+    let mut result = HashMap::new();
+    if reactors.is_empty() {
+        return result;
+    }
+
+    let sr = seq.settings.sample_rate.max(8000);
+    let lookback_frames = (max_lookback_sec * sr as f32).round() as usize;
+    let lookahead_frames = 256usize;
+    let warmup = 2048usize;
+    let total_frames = warmup + lookback_frames + lookahead_frames;
+    let start = ((t.seconds() * sr as f64).round() as i64)
+        .saturating_sub(lookback_frames as i64)
+        .saturating_sub(warmup as i64);
+    let win = AudioWin { start, frames: total_frames, sr };
+
     let mut buffers: HashMap<String, AudioBuffer> = HashMap::new();
-    for (id, band, smooth, track_name) in reactors {
+    for (id, band, smooth, decay, track_name) in reactors {
         let cache_key = track_name.trim().to_ascii_lowercase();
         let buf = buffers.entry(cache_key).or_insert_with(|| {
             resolve_audio_buffer(&track_name, project, seq, current_item, t, win, sources)
@@ -279,63 +400,7 @@ pub(crate) fn compute_audio_rms_map(
             result.insert(id, 0.0);
             continue;
         }
-
-        let ch0 = &buf.channels[0];
-        let n = ch0.len();
-        let measure_start = warmup.min(n.saturating_sub(1));
-        let measure_avail = n.saturating_sub(measure_start).max(1);
-        let local_win = ((1024.0 + smooth * 2560.0).round() as usize).min(measure_avail).max(1);
-        let lo = measure_start + (measure_avail - local_win) / 2;
-        let hi = (lo + local_win).min(n);
-
-        let mut sum_sq = 0.0f64;
-        let mut peak = 0.0f32;
-        let mut lp1 = 0.0f32;
-        let mut lp2 = 0.0f32;
-        let mut lp_low = 0.0f32;
-        for (i, &c0) in ch0.iter().enumerate().take(hi) {
-            let mut s = c0;
-            if buf.channels.len() > 1 {
-                s = 0.5 * (s + buf.channels[1][i]);
-            }
-            let val = match band {
-                AudioBand::MasterPeak => s,
-                AudioBand::SubBass => {
-                    lp1 += a_sub * (s - lp1);
-                    lp2 += a_sub * (lp1 - lp2);
-                    lp2
-                }
-                AudioBand::Bass => {
-                    lp1 += a_bass * (s - lp1);
-                    lp2 += a_bass * (lp1 - lp2);
-                    lp2
-                }
-                AudioBand::LowMid => {
-                    lp1 += a_lmid * (s - lp1);
-                    lp_low += a_bass * (s - lp_low);
-                    lp1 - lp_low
-                }
-                AudioBand::HighMid => {
-                    lp1 += a_hmid * (s - lp1);
-                    lp_low += a_lmid * (s - lp_low);
-                    lp1 - lp_low
-                }
-                AudioBand::Treble => {
-                    lp1 += a_hmid * (s - lp1);
-                    s - lp1
-                }
-            };
-            if i >= lo {
-                let abs_v = val.abs();
-                if abs_v > peak {
-                    peak = abs_v;
-                }
-                sum_sq += (val as f64) * (val as f64);
-            }
-        }
-        let rms = (sum_sq / (hi - lo).max(1) as f64).sqrt() as f32;
-        let energy = 0.55 * rms + 0.45 * peak;
-        let level = (energy * 2.4).powf(0.85).clamp(0.0, 1.0);
+        let level = measure_band_envelope(buf, band, smooth, decay, warmup);
         result.insert(id, level);
     }
     result
@@ -376,9 +441,16 @@ pub(crate) fn take_or_clone_texture(
         .unwrap_or_else(|| Image::new(w, h))
 }
 
+fn lookup_scalar(ctx: &EvaluationContext, src_id: usize, out_pin: usize) -> Option<f32> {
+    ctx.pin_scalar_outputs
+        .get(&(src_id, out_pin))
+        .or_else(|| ctx.scalar_outputs.get(&src_id))
+        .copied()
+}
+
 pub(crate) fn modulated_scalar(doc: &NodeGraphDoc, ctx: &EvaluationContext, node_id: usize, pin: usize, base: f32) -> f32 {
-    if let Some((src_id, _)) = doc.source_for_pin(node_id, pin)
-        && let Some(&v) = ctx.scalar_outputs.get(&src_id)
+    if let Some((src_id, out_pin)) = doc.source_for_pin(node_id, pin)
+        && let Some(v) = lookup_scalar(ctx, src_id, out_pin)
     {
         return base * v;
     }
@@ -386,8 +458,8 @@ pub(crate) fn modulated_scalar(doc: &NodeGraphDoc, ctx: &EvaluationContext, node
 }
 
 pub(crate) fn modulated_scalar_mul(doc: &NodeGraphDoc, ctx: &EvaluationContext, node_id: usize, pin: usize, base: f32) -> f32 {
-    if let Some((src_id, _)) = doc.source_for_pin(node_id, pin)
-        && let Some(&v) = ctx.scalar_outputs.get(&src_id)
+    if let Some((src_id, out_pin)) = doc.source_for_pin(node_id, pin)
+        && let Some(v) = lookup_scalar(ctx, src_id, out_pin)
     {
         return base * v.max(0.01);
     }
@@ -395,8 +467,8 @@ pub(crate) fn modulated_scalar_mul(doc: &NodeGraphDoc, ctx: &EvaluationContext, 
 }
 
 pub(crate) fn modulated_scalar_add(doc: &NodeGraphDoc, ctx: &EvaluationContext, node_id: usize, pin: usize, base: f32) -> f32 {
-    if let Some((src_id, _)) = doc.source_for_pin(node_id, pin)
-        && let Some(&v) = ctx.scalar_outputs.get(&src_id)
+    if let Some((src_id, out_pin)) = doc.source_for_pin(node_id, pin)
+        && let Some(v) = lookup_scalar(ctx, src_id, out_pin)
     {
         return base + v * 36.0;
     }
@@ -411,8 +483,8 @@ pub(crate) fn modulated_scalar_add_scaled(
     base: f32,
     scale: f32,
 ) -> f32 {
-    if let Some((src_id, _)) = doc.source_for_pin(node_id, pin)
-        && let Some(&v) = ctx.scalar_outputs.get(&src_id)
+    if let Some((src_id, out_pin)) = doc.source_for_pin(node_id, pin)
+        && let Some(v) = lookup_scalar(ctx, src_id, out_pin)
     {
         return base + v * scale;
     }
@@ -420,8 +492,8 @@ pub(crate) fn modulated_scalar_add_scaled(
 }
 
 pub(crate) fn modulated_scalar_override(doc: &NodeGraphDoc, ctx: &EvaluationContext, node_id: usize, pin: usize, base: f32) -> f32 {
-    if let Some((src_id, _)) = doc.source_for_pin(node_id, pin)
-        && let Some(&v) = ctx.scalar_outputs.get(&src_id)
+    if let Some((src_id, out_pin)) = doc.source_for_pin(node_id, pin)
+        && let Some(v) = lookup_scalar(ctx, src_id, out_pin)
     {
         return v;
     }

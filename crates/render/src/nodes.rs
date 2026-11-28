@@ -18,6 +18,7 @@ pub(crate) use gpu_plan::{
     graph_needs_below_for, graph_replaces_below,
 };
 pub use node_fx_ops::NodeFxOp;
+pub use signals::{linear_rms_to_db, mono_rms_peak};
 pub(crate) use shape::render_shape;
 pub(crate) use signals::{
     compute_audio_rms_map, count_wire_uses, modulated_scalar, modulated_scalar_add,

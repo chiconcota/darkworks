@@ -202,6 +202,14 @@ pub enum DarkNode {
         vec2_axis: [f32; 2],
         #[serde(default = "default_audio_track")]
         track_name: String,
+        #[serde(default)]
+        threshold: f32,
+        #[serde(default)]
+        offset: f32,
+        #[serde(default)]
+        decay: f32,
+        #[serde(default)]
+        shake: bool,
     },
     ActionNode {
         name: String,
@@ -352,6 +360,10 @@ impl DarkNode {
             smooth,
             vec2_axis: [0.0, 0.0],
             track_name: default_audio_track(),
+            threshold: 0.0,
+            offset: 0.0,
+            decay: 0.2,
+            shake: false,
         }
     }
 
@@ -493,7 +505,8 @@ impl DarkNode {
             },
             Self::AudioReactor { .. } => match pin {
                 0 => NodeDataType::AudioFloat,
-                _ => NodeDataType::Vec2,
+                1 => NodeDataType::Vec2,
+                _ => NodeDataType::Scalar,
             },
             Self::ActionNode { .. } => NodeDataType::ActionFlow,
             Self::Reroute { data_type } => *data_type,
@@ -548,6 +561,27 @@ mod tests {
                 assert!((spill_luma - 0.50).abs() < 1e-6);
                 assert!((luma_threshold - 0.15).abs() < 1e-6);
                 assert!((luma_cutoff - 0.10).abs() < 1e-6);
+            }
+            other => panic!("unexpected node: {other:?}"),
+        }
+    }
+
+    #[test]
+    fn audio_reactor_legacy_json_deserializes_with_defaults() {
+        let legacy = r#"{"AudioReactor":{"band":"Bass","multiplier":1.5,"smooth":0.2,"vec2_axis":[10.0,0.0],"track_name":"A1"}}"#;
+        let node: DarkNode = serde_json::from_str(legacy).expect("legacy AudioReactor JSON must deserialize");
+        match node {
+            DarkNode::AudioReactor {
+                threshold,
+                offset,
+                decay,
+                shake,
+                ..
+            } => {
+                assert_eq!(threshold, 0.0);
+                assert_eq!(offset, 0.0);
+                assert_eq!(decay, 0.0);
+                assert!(!shake);
             }
             other => panic!("unexpected node: {other:?}"),
         }
