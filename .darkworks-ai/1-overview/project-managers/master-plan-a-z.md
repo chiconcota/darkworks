@@ -97,13 +97,11 @@ flowchart TD
   - `Node Keyer`: Tách phông xanh Ultra Key thời gian thực.
   - `Node AudioReactor`: Trích xuất sóng âm Peak RMS điều khiển rung nảy thông số.
   - `Node Output`: Đầu ra cuối cùng đẩy thẳng lên Viewport / Render Buffer.
-- [ ] **Task 3.4 [⬛ Triển Khai Black Node (Compound Subgraph & FX Layer)]:**
-  - Cho phép đóng gói (pack) một nhóm các node thành 1 Black Node duy nhất (Anti-Spaghetti).
-  - Drill-down mở đồ thị con, bộc lộ các cổng Exposed Pins ra ngoài.
-  - Đóng gói cụm node thành file `.preset.json` độc lập; hỗ trợ làm FX Adjustment Layer trên Timeline.
-- [ ] **Task 3.5 [⚡ Triển Khai Action Node & Topological DAG Evaluator]:**
-  - Xây dựng Action Node tự động hóa: Cấu hình Target Scope (Selected Clips, Track, Vùng In/Out) + Nút bấm `[ ▶ Run Workflow ]`.
-  - Bộ duyệt đồ thị phi chu trình Topological Sort phát hiện vòng lặp (Cycle Detection).
+- [x] **Task 3.4 [⬛ Black Node — Đã Quy Hoạch Sang Phase 7 (`Task 7.3`)]:**
+  - Khung dữ liệu `DarkNode::BlackNode` + prototype `BlackNodeSubgraph` giữ nguyên tương thích; phần đóng gói động (`Collapse/Unpack`), `Dynamic ExposedPort`, Drill-down & Render Flatten được chuyển sang **`Task 7.3` (Phase 7 — Sau Production)** tại [black-node-compound.md](file:///mnt/Data/darkworks/.darkworks-ai/1-overview/project-managers/black-node-compound.md) (Phase 3–6 dùng `VisualGroup` + `.preset.json` ở `Task 3.8` / `Task 3.9`).
+- [x] **Task 3.5 [⚡ Topological DAG Evaluator & `ActionNode` ApplyScope Cơ Bản]:**
+  - Đã hoàn thành bộ duyệt đồ thị phi chu trình Topological Sort phát hiện vòng lặp (`DagEvaluator`, `CycleDetected`) và `ActionNode` áp dụng `ApplyScope` (`MarkedInOut`, `SelectedClips`, `TrackV1/V2`, `AllTracks`) qua `Session::execute`.
+  - Phần mở rộng **`Workflow / Automation Graph` tách biệt** (Cắt/Thêm/Sửa/Xóa Timeline, `Auto Cut Silence`, `.workflow.json`) đã dời sang **Phase 5 (`Task 5.6`)** tại [action-node-automation.md](file:///mnt/Data/darkworks/.darkworks-ai/1-overview/project-managers/action-node-automation.md) để Phase 3 tập trung 100% **Node Effect**.
 - [ ] **Task 3.6 [💻 Triển Khai Code Node (Custom WGSL JIT & Script Node)]:**
   - `Custom WGSL Shader Node`: Viết code shader trực tiếp trong node, wgpu JIT compile < 2ms, Hot-reload 60fps, tự động sinh Socket từ biến uniform. Sẵn sàng cho AI Agent bơm code shader.
   - `Script Action Node`: Chạy Lua script qua `crates/plugin-host` (`mlua`) cho tự động hóa batch logic.
@@ -151,13 +149,13 @@ flowchart TD
 
 ---
 
-## ⚪ GIAI ĐOẠN 5: AI LOCAL, BUỒNG LÁI MCP & XÓA SẠCH `Effects` / `Effect Controls` FILMCRAFT (PHASE 5)
+## ⚪ GIAI ĐOẠN 5: AUTOMATION WORKFLOW GRAPH, AI LOCAL, MCP & XÓA SẠCH `Effects` / `Effect Controls` FILMCRAFT (PHASE 5)
 **Trạng thái:** ⚪ **CHỜ TRIỂN KHAI**  
-**Mục tiêu:** Tích hợp mô hình AI chạy Offline nội bộ (Silero VAD băm khoảng lặng, Whisper sinh phụ đề, AI Visual Face Swap / Rembg), mở cổng MCP Server (`rmcp`) và **hoàn tất thay thế nốt Audio FX / Timeline Transition để xóa bỏ hoàn toàn panel `Effects` & `Effect Controls` cũ của FilmCraft**.
+**Mục tiêu:** Xây dựng **`Workflow / Automation Graph`** tách biệt (`.workflow.json` 1-click), triển khai `Auto Cut Silence` thuần RMS/dB (không Silero VAD), tích hợp mô hình AI Offline (Whisper sinh phụ đề, Dịch, AI Visual Face Swap / Rembg), mở cổng MCP Server (`rmcp`) và **hoàn tất thay thế nốt Audio FX / Timeline Transition để xóa bỏ hoàn toàn panel `Effects` & `Effect Controls` cũ của FilmCraft**.
 
-- [ ] **Task 5.1 [Local Silero VAD Worker]:**
-  - Tích hợp Silero VAD qua `ort` (ONNX Runtime) trên luồng ngầm (`crates/ai-workers`).
-  - Lệnh `⚡ Auto Cut Silence`: Tự động dò khoảng im lặng trong video/audio và thực hiện Extract/Ripple Delete toàn bộ khoảng lặng chỉ với 1 lệnh.
+- [ ] **Task 5.1 [Auto Cut Silence Thuần RMS/dB (Không Dùng Silero VAD)]:**
+  - Tái sử dụng `mono_rms_peak` & `linear_rms_to_db` (không phụ thuộc ONNX / Silero VAD theo Quyết định #45) quét PCM trong `crates/engine`.
+  - Lệnh `⚡ Auto Cut Silence`: Tự động dò khoảng im lặng theo `Threshold dB`, `Min Silence`, `Padding`, cắt và xóa dồn sạch sẽ trong 1 bước Undo `Ctrl + Z`, **giữ nguyên Effect Node Graph trên các mảnh clip còn lại**.
 - [ ] **Task 5.2 [Local Whisper Transcription]:**
   - Nhận diện giọng nói tiếng Việt/tiếng Anh offline bằng Whisper/Moonshine.
   - Tự động sinh clip Subtitle gắn vào timeline và nối dây vào Node Text Karaoke.
@@ -173,7 +171,11 @@ flowchart TD
   - Bổ sung Audio DSP Nodes trong Node Graph (Volume, Pan, EQ, Audio Crossfade) hoặc tách gọn điều khiển âm lượng/EQ sang Audio Mixer + Node Graph.
   - Nối cơ chế kéo-thả Preset `Transition` vào điểm nối (Edit Point) giữa 2 clip trên Timeline.
   - Gỡ bỏ hoàn toàn panel `PanelKind::Effects` và `PanelKind::EffectControls` cũ khỏi giao diện Darkworks (`dock.rs`, `panels.rs`, menu `Window`), thay 100% bằng **Thư viện Node Presets + Node Graph Panel**.
-- **Tiêu chuẩn nghiệm thu (DoD 5):** Bấm `Auto Cut Silence` băm sạch khoảng lặng video 10 phút dưới 5 giây; Whisper tạo phụ đề chuẩn 95%; Face Swap và tách nền AI chạy trơn tru trên Node Graph; điều khiển cắt ghép video từ prompt terminal thành công 100%; UI không còn `Effects` / `Effect Controls` cũ nhưng mọi tính năng chỉnh màu, hiệu ứng video, audio FX, transition và keyframe đều chạy mượt qua Node Graph & kho Preset lưu sẵn.
+- [ ] **Task 5.6 [⚙️ `Workflow / Automation Graph` Tách Biệt & `.workflow.json` 1-Click]:**
+  - Kế hoạch chi tiết lưu tại [action-node-automation.md](file:///mnt/Data/darkworks/.darkworks-ai/1-overview/project-managers/action-node-automation.md) (Quyết định #47).
+  - Tạo tab/canvas `Workflow Graph` tách rời khỏi `Effect Node Graph`, truyền dữ liệu thật (`ClipRef`, `TimeRanges`, `AudioBuffer`, `Transcript`, `FxPreset`, `Trigger`) qua các node *Reader ➔ Processor/AI (`Silence Detector`, `Whisper`, `Translate`) ➔ Writer (Cắt/Thêm/Sửa/Xóa Timeline, dùng chung `TextGenerator`/`CaptionTrack`)*.
+  - Đóng gói sẵn các pipeline thành **`.workflow.json`** chạy bằng 1 nút bấm trên Toolbar Timeline.
+- **Tiêu chuẩn nghiệm thu (DoD 5):** Bấm `Auto Cut Silence` (RMS/dB) băm sạch khoảng lặng video 10 phút dưới 5 giây và giữ nguyên FX clip; Whisper tạo phụ đề chuẩn 95%; Face Swap và tách nền AI chạy trơn tru; chạy được `.workflow.json` 1-click lẫn tùy biến trong `Workflow Graph`; điều khiển cắt ghép video từ prompt terminal thành công 100%; UI không còn `Effects` / `Effect Controls` cũ.
 
 ---
 
@@ -205,6 +207,9 @@ flowchart TD
     1. **Chuyển cảnh 3D thật (`Page Peel` uốn trụ + bóng đổ, `3D Spin`, `Cube Spin`, `3D Roll`, `Flip/Fold Motion`):** Kết hợp `Transform 3D` (Task 7.1) hoặc mở chế độ `effect_id` qua `cards.rs` / `motion.rs` của FilmCraft.
     2. **Optical Flow (`Morph Cut`) & Burn FBM:** Tái sử dụng `crate::flow::interpolate` / `burn_alpha` (kết hợp Phase 5 AI/Flow hoặc mở rộng `Transition` nếu cần full 84 hiệu ứng từ `vtransition.rs`).
     3. **Tối ưu GPU cho `Transition`:** Hiện `transitions::apply_scaled` chạy CPU; cân nhắc đưa các chế độ phổ biến sang GPU WGSL nếu phát `4K` bị nghẽn.
+- [ ] **Task 7.3 [⬛ Black Node Compound Subgraph Hoàn Chỉnh (`Dynamic ExposedPort`, Drill-down & GPU Flatten)]:**
+  - Kế hoạch chi tiết lưu tại [black-node-compound.md](file:///mnt/Data/darkworks/.darkworks-ai/1-overview/project-managers/black-node-compound.md).
+  - Nâng cấp `DarkNode::BlackNode` với `ExposedPort` động cho từng preset (`0→1`, `1→1`, `2→2`...), chống rối 2 chiều (`Collapse Selection` / `VisualGroup -> Pack to Black Box` / `Import Preset as Black Box`), Drill-down + Breadcrumb, render đệ quy 8 tầng và `flatten_black_nodes` trước `gpu_plan.rs` để giữ 100% GPU 60 FPS.
 
 ---
 

@@ -91,10 +91,10 @@ darkworks/
 | **User Interface (4 Panels)** | 🟢 Hoàn Thành | `crates/ui`: Bố cục 4 phân vùng (Bin, Viewport, Inspector, Timeline) 60fps + Video Viewport. | Hoàn thiện phím tắt và phóng to Timeline. |
 | **Media Player & Ring-Buffer** | 🟢 Hoàn Thành | `crates/media`: VA-API probe, LRU FrameCache (<2GB RAM), cpal A/V sync, Ffmpeg 1-hour prefetch worker 60 FPS. | Chuẩn bị tích hợp vào Timeline multi-track. |
 | **Timeline NLE Core** | 🟢 Hoàn Thành | Trục thời gian egui, cắt (Split), xóa (Ripple Delete / Extract), xóa rỗng (Lift), Mark In/Out Lightworks, quản lý `project.json` Hot-Reload. | Chuẩn bị tích hợp vào Node Graph DAG (Phase 3). |
-| **Node Graph Engine (DAG)** | 🟡 Đang Hoàn Thiện (Phase 3.14) | `crates/node-graph-core` (L0), `egui_snarl`, `Ultra Keyer` Pro + 15 `NodeFxOp` GPU Compute (`node_fx.wgsl`), Shared Eyedropper, `Transform2D` Pro GPU (`Uniform`, `Skew`, `ResampleArea`), `TimeDriver (Clip01/Duration)`, `AudioReactor` Pro (`Threshold`/`Offset`/Causal `Decay`/`Shake Out`), `Add as FX Clip` thông minh & `Transition` dùng chung FilmCraft `apply_scaled`, Kho Preset `.preset.json`. | Test thực tế `BlackNode` / Group Node và các Atomic Nodes còn lại trước khi sang `Task 3.9` Thư viện Preset. |
-| **Canvas 2D Node (Vello)** | 🔴 Chưa Làm | Generator Node vẽ chữ Karaoke, hộp thoại, vector trực tiếp lên GPU. | Viết `render_canvas(tick)` bằng Vello. |
-| **Automation & MCP Server** | 🔴 Chưa Làm | Cổng MCP `rmcp` giao tiếp với Antigravity CLI, xử lý lệnh qua JSON. | Mở socket nội bộ lắng nghe lệnh CLI. |
-| **Local AI Worker** | 🔴 Chưa Làm | Luồng chạy Silero VAD (băm khoảng lặng), Whisper subtitle, và Visual AI (Face Swap / Rembg). | Tích hợp `ort` ONNX GPU runtime. |
+| **Node Graph Engine (DAG)** | 🟡 Đang Hoàn Thiện (Phase 3.14) | `crates/node-graph-core` (L0), `egui_snarl`, `Ultra Keyer` Pro + 15 `NodeFxOp` GPU Compute (`node_fx.wgsl`), Shared Eyedropper, `Transform2D` Pro GPU (`Uniform`, `Skew`, `ResampleArea`), `TimeDriver (Clip01/Duration)`, `AudioReactor` Pro (`Threshold`/`Offset`/Causal `Decay`/`Shake Out`), `Add as FX Clip` thông minh & `Transition` dùng chung FilmCraft `apply_scaled`, Kho Preset `.preset.json`. | **`Task 3.9`**: Xây **Node & Preset Library Browser** (chuyển Effect / `lumetri_presets` từ FilmCraft sang DarkNode `.preset.json`); `BlackNode` ở Phase 7 (`Task 7.3`), `Workflow Graph` ở Phase 5 (`Task 5.6`). |
+| **Canvas 2D Node (Vello)** | 🔴 Chưa Làm | Generator Node vẽ chữ Karaoke, hộp thoại, vector trực tiếp lên GPU. | Viết `render_canvas(tick)` bằng Vello (Phase 4). |
+| **Automation, Workflow & MCP** | 🔴 Chưa Làm | Cổng MCP `rmcp` giao tiếp Antigravity CLI + tab **`Workflow / Automation Graph`** (`.workflow.json` 1-click, Timeline CRUD). | Phase 5 (`Task 5.4`, `Task 5.6`). |
+| **Local AI & Audio Cut** | 🔴 Chưa Làm | `Auto Cut Silence` thuần RMS/dB (không Silero VAD), Whisper/Moonshine subtitle, dịch, Visual AI (Face Swap / Rembg). | Phase 5 (`Task 5.1`–`5.3`). |
 
 *Ghi chú ký hiệu trạng thái:* 🔴 Chưa bắt đầu | 🟡 Đang triển khai | 🟢 Hoàn thành nghiệm thu
 
@@ -122,6 +122,10 @@ flowchart TD
 ---
 
 ## 6. NHẬT KÝ THAY ĐỔI GẦN NHẤT (RECENT LOGS)
+
+- **2026-11-30 (Quy Hoạch Lại `BlackNode` & Chốt Hướng `Workflow / Automation Graph` Tách Biệt):**
+  - Lập hồ sơ thiết kế & kiểm thử đầy đủ cho `BlackNode` tại [black-node-compound.md](file:///mnt/Data/darkworks/.darkworks-ai/1-overview/project-managers/black-node-compound.md) và chuyển `BlackNode` hoàn chỉnh sang **Phase 7 (`Task 7.3` — Sau Production)** trong [master-plan-a-z.md](file:///mnt/Data/darkworks/.darkworks-ai/1-overview/project-managers/master-plan-a-z.md) (Quyết định #46).
+  - Chốt tách `ActionNode` khỏi Effect Node Graph sang kiến trúc **`Workflow / Automation Graph` riêng** (kiểu n8n/ComfyUI truyền `ClipRef`/`TimeRanges`/`Audio`/`Transcript`, đóng gói `.workflow.json` chạy 1-click trên Timeline) và **dời toàn bộ sang Phase 5 (`Task 5.1`, `Task 5.6`)** tại [action-node-automation.md](file:///mnt/Data/darkworks/.darkworks-ai/1-overview/project-managers/action-node-automation.md) (Quyết định #47). Phase 3 tập trung **100% Node Effect**, phiên kế tiếp làm **`Task 3.9` (Thư viện Preset — chuyển Effect/Lumetri FilmCraft sang DarkNode `.preset.json`)**.
 
 - **2026-11-29 (Ca 2 — Nâng Cấp `AudioReactor` Beat-Sync Pro & Chuẩn Hóa Helper RMS/dB Cho `Auto Cut Silence`):**
   - Bổ sung `threshold`, `offset`, `decay`, `shake` (`#[serde(default)]`) và cổng ra thứ 3 `Shake Out` (`Scalar`, pin `2`) trên `DarkNode::AudioReactor` ([node.rs](file:///mnt/Data/darkworks/crates/node-graph-core/src/node.rs), [evaluator.rs](file:///mnt/Data/darkworks/crates/node-graph-core/src/evaluator.rs)); cập nhật `EvaluationContext::pin_scalar_outputs` và `lookup_scalar` để 1 node `AudioReactor` lái đồng thời `Scale Mod` (`Offset = 1.0`), `Pos Mod` (`Shake ±`), và `Rot Mod` (`Shake Out`).
