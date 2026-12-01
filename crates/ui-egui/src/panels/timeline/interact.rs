@@ -1139,7 +1139,12 @@ fn effect_drop_preview(app: &mut FilmcraftApp, ui: &mut egui::Ui, seq: &Sequence
                 ui.painter().rect_stroke(r, 3.0, Stroke::new(2.0, app.tokens.accent), StrokeKind::Inside);
             }
             if ctx.input(|i| i.pointer.any_released()) {
-                let r = if let Some(name) = effect.strip_prefix("preset:") {
+                let r = if let Some((preset_name, doc)) = crate::panels::dragged_node_preset(ui) {
+                    app.session.execute(
+                        "nodeGraph.applyPresetToClip",
+                        json!({"clip": clip.0, "doc": doc, "chain": true, "name": preset_name}),
+                    )
+                } else if let Some(name) = effect.strip_prefix("preset:") {
                     app.session.execute("presets.apply", json!({"preset": name, "clips": [clip.0]}))
                 } else if let Some(name) = effect.strip_prefix(crate::panels::LUMETRI_PRESET_PREFIX) {
                     app.session.execute("lumetri.applyPreset", json!({"name": name, "clips": [clip.0]}))

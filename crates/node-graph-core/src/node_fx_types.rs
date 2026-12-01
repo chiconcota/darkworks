@@ -279,3 +279,19 @@ pub(crate) fn default_keyer_luma_threshold() -> f32 {
 pub(crate) fn default_keyer_luma_cutoff() -> f32 {
     0.10
 }
+pub fn default_look_intensity() -> f32 {
+    100.0
+}
+
+/// Tên 9 Creative Looks chuẩn FilmCraft Lumetri (chỉ số 0..=8).
+pub const COLOR_LOOK_NAMES: [&str; 9] = [
+    "None",
+    "Teal & Orange",
+    "Warm Film",
+    "Cool Blue",
+    "Bleach Bypass",
+    "Faded Matte",
+    "Monochrome",
+    "Golden Hour",
+    "Night",
+];

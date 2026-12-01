@@ -16,9 +16,11 @@ use egui_snarl::{
 use std::sync::{Arc, Mutex};
 
 use crate::panels::node_graph_bridge;
+use crate::panels::node_graph_browser;
 use crate::panels::node_graph_groups::{self, GroupMenuAction};
 use crate::panels::node_graph_menus;
 use crate::panels::node_graph_presets::{self, PresetUiState};
+use crate::panels::node_graph_quick_search;
 use crate::FilmcraftApp;
 
 /// Trạng thái lưu trữ của Node Graph Panel trong RAM.
@@ -243,6 +245,13 @@ pub fn show(app: &mut FilmcraftApp, ui: &mut Ui, rect: Rect) {
         // Menu Thêm Node & Thư viện Preset
         node_graph_menus::render_add_node_menu(ui, state);
         node_graph_presets::render_load_preset_menu(app, ui, state);
+        if ui
+            .button("📚 Gallery")
+            .on_hover_text("Mở Preset Library Gallery (hoặc bấm Tab trên Canvas để tìm nhanh)")
+            .clicked()
+        {
+            node_graph_browser::set_gallery_open(ui.ctx(), true);
+        }
 
         let can_undo = state.history.can_undo();
         let can_redo = state.history.can_redo();
@@ -655,6 +664,21 @@ pub fn show(app: &mut FilmcraftApp, ui: &mut Ui, rect: Rect) {
         snarl_id,
         ui.ctx(),
     );
+
+    // Thả Preset từ Library / Gallery trực tiếp lên Canvas Node Graph
+    if let Some((name, doc)) = crate::panels::dragged_node_preset(ui)
+        && ui.input(|i| i.pointer.hover_pos()).is_some_and(|p| canvas_rect.contains(p))
+        && ui.input(|i| i.pointer.any_released())
+    {
+        let mode = node_graph_browser::with_browser_state(ui.ctx(), |b| b.apply_mode);
+        node_graph_presets::apply_graph_doc(state, &doc, &name, mode);
+        crate::panels::clear_drag(ui);
+    }
+
+    // Quick Search (Tab) trên Canvas Node Graph
+    let all_presets = node_graph_browser::collect_all_presets_with_state(app, state);
+    let qs_mode = node_graph_browser::with_browser_state(ui.ctx(), |b| b.apply_mode);
+    node_graph_quick_search::handle_tab_and_popup(ui, state, canvas_rect, is_typing, &all_presets, qs_mode);
 
     // 4. THỰC THI ACTION NODE & ĐỒNG BỘ LIVE XUỐNG TIMELINE
     node_graph_bridge::process_action_nodes_and_live_sync(app, ui, state);

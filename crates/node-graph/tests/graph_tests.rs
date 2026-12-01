@@ -340,25 +340,15 @@ fn test_18_atomic_nodes_creation_and_sockets() {
         DarkNode::default_text("Hello"),
         DarkNode::default_shape(ShapeType::Circle, [100.0, 100.0], 0.0, [1.0, 0.0, 0.0, 1.0]),
         DarkNode::default_time_driver(1.0, TimeMode::Linear),
-        DarkNode::ColorGrade {
-            exposure: 0.5,
-            contrast: 1.2,
-            saturation: 1.0,
-            temperature: 10.0,
-            tint: 0.0,
-            gamma: 1.0,
-            invert: true,
-            black_and_white: false,
-            tint_color: [1.0, 1.0, 1.0, 1.0],
-            tint_amount: 0.0,
-            highlights: 0.0,
-            shadows: 0.0,
-            whites: 0.0,
-            blacks: 0.0,
-            vibrance: 0.0,
-            faded_film: 0.0,
-            shadow_tint: [0.5, 0.5, 0.5],
-            highlight_tint: [0.5, 0.5, 0.5],
+        {
+            let mut cg = DarkNode::default_color_grade();
+            if let DarkNode::ColorGrade { exposure, contrast, temperature, invert, .. } = &mut cg {
+                *exposure = 0.5;
+                *contrast = 1.2;
+                *temperature = 10.0;
+                *invert = true;
+            }
+            cg
         },
         DarkNode::default_blur(BlurType::BokehBloom, 15.0, 0.0, 1.2),
         DarkNode::default_distort(DistortType::RippleWave, 0.8, 1.0, [0.0, 0.0]),
@@ -430,32 +420,16 @@ fn test_all_5_builtin_presets_validation() {
 
 #[test]
 fn test_color_grade_invert_title_and_transform_flips() {
-    let invert_node = match DarkNode::default_color_grade() {
-        DarkNode::ColorGrade {
-            exposure, contrast, saturation, temperature, tint, gamma, black_and_white,
-            tint_color, tint_amount, highlights, shadows, whites, blacks, vibrance,
-            faded_film, shadow_tint, highlight_tint, ..
-        } => DarkNode::ColorGrade {
-            exposure, contrast, saturation, temperature, tint, gamma, invert: true,
-            black_and_white, tint_color, tint_amount, highlights, shadows, whites, blacks,
-            vibrance, faded_film, shadow_tint, highlight_tint,
-        },
-        other => other,
-    };
+    let mut invert_node = DarkNode::default_color_grade();
+    if let DarkNode::ColorGrade { invert, .. } = &mut invert_node {
+        *invert = true;
+    }
     assert_eq!(invert_node.title(), "🎨 Color Grade (Invert)");
 
-    let bw_node = match DarkNode::default_color_grade() {
-        DarkNode::ColorGrade {
-            exposure, contrast, saturation, temperature, tint, gamma, invert,
-            tint_color, tint_amount, highlights, shadows, whites, blacks, vibrance,
-            faded_film, shadow_tint, highlight_tint, ..
-        } => DarkNode::ColorGrade {
-            exposure, contrast, saturation, temperature, tint, gamma, invert,
-            black_and_white: true, tint_color, tint_amount, highlights, shadows, whites, blacks,
-            vibrance, faded_film, shadow_tint, highlight_tint,
-        },
-        other => other,
-    };
+    let mut bw_node = DarkNode::default_color_grade();
+    if let DarkNode::ColorGrade { black_and_white, .. } = &mut bw_node {
+        *black_and_white = true;
+    }
     assert_eq!(bw_node.title(), "🎨 Color Grade (B&W)");
 
     let transform_flipped = DarkNode::Transform2D {

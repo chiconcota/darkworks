@@ -5,6 +5,7 @@ pub(crate) mod color;
 pub(crate) mod gpu_plan;
 mod node_fx_distort_cpu;
 pub mod node_fx_ops;
+pub mod preview;
 pub(crate) mod shape;
 pub(crate) mod signals;
 pub(crate) mod text;
@@ -18,6 +19,7 @@ pub(crate) use gpu_plan::{
     graph_needs_below_for, graph_replaces_below,
 };
 pub use node_fx_ops::NodeFxOp;
+pub use preview::preview_node_graph_thumbnail;
 pub use signals::{linear_rms_to_db, mono_rms_peak};
 pub(crate) use shape::render_shape;
 pub(crate) use signals::{

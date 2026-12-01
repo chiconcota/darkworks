@@ -4,15 +4,15 @@ use serde::{Deserialize, Serialize};
 use crate::node_fx_types::{
     default_audio_track, default_blur_threshold, default_distort_feather, default_keyer_desaturate,
     default_keyer_highlight, default_keyer_luma_cutoff, default_keyer_luma_threshold,
-    default_keyer_pedestal, default_keyer_shadow, default_keyer_spill_luma,
+    default_keyer_pedestal, default_keyer_shadow, default_keyer_spill_luma, default_look_intensity,
     default_neutral_split_tint, default_one, default_stroke_color, default_time_vec2_axis,
     default_tint_color, default_true,
 };
 use crate::types::NodeDataType;
 
 pub use crate::node_fx_types::{
-    ActionScope, AudioBand, BlendMode, BlurDimensions, BlurType, DistortType, KeyerMode,
-    KeyerOutput, ShapeType, TextAlign, TimeMode, TransitionDirection, TransitionType,
+    ActionScope, AudioBand, BlendMode, BlurDimensions, BlurType, COLOR_LOOK_NAMES, DistortType,
+    KeyerMode, KeyerOutput, ShapeType, TextAlign, TimeMode, TransitionDirection, TransitionType,
 };
 
 /// Enum đại diện cho mọi Node trên Canvas Darkworks (Hệ sinh thái 18 Atomic Nodes + Final Output).
@@ -98,6 +98,24 @@ pub enum DarkNode {
         shadow_tint: [f32; 3],
         #[serde(default = "default_neutral_split_tint")]
         highlight_tint: [f32; 3],
+        #[serde(default)]
+        look: u8,
+        #[serde(default = "default_look_intensity")]
+        look_intensity: f32,
+        #[serde(default)]
+        wheel_shadows: [f32; 2],
+        #[serde(default)]
+        wheel_midtones: [f32; 2],
+        #[serde(default)]
+        wheel_highlights: [f32; 2],
+        #[serde(default)]
+        curve_luma: Vec<[f32; 2]>,
+        #[serde(default)]
+        curve_red: Vec<[f32; 2]>,
+        #[serde(default)]
+        curve_green: Vec<[f32; 2]>,
+        #[serde(default)]
+        curve_blue: Vec<[f32; 2]>,
     },
     BlurSharpen {
         blur_type: BlurType,
@@ -309,6 +327,15 @@ impl DarkNode {
             faded_film: 0.0,
             shadow_tint: [0.5, 0.5, 0.5],
             highlight_tint: [0.5, 0.5, 0.5],
+            look: 0,
+            look_intensity: 100.0,
+            wheel_shadows: [0.0, 0.0],
+            wheel_midtones: [0.0, 0.0],
+            wheel_highlights: [0.0, 0.0],
+            curve_luma: Vec::new(),
+            curve_red: Vec::new(),
+            curve_green: Vec::new(),
+            curve_blue: Vec::new(),
         }
     }
 

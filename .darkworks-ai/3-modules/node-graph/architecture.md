@@ -1,6 +1,6 @@
 # MODULE KIẾN TRÚC: NODE GRAPH & GPU COMPOSITOR (node-graph/architecture.md)
 @crate: `crates/node-graph-core` (L0) + `crates/node-graph` (L5) + `crates/render/src/node_graph.rs` & `nodes/` (L2) + `crates/gpu/src/{node_fx.rs, node_fx.wgsl, custom_wgsl.rs}` (L3)
-@engine: egui_snarl + wgpu + crates/text | @status: 🟢 Sẵn Sàng `Task 3.9` (Thư Viện Preset & Chuyển Effect FilmCraft sang DarkNode)
+@engine: egui_snarl + wgpu + crates/text | @status: 🟡 Hoàn Thành Core `Task 3.9` (Node & Preset Library Browser, 18/18 Lumetri GPU/CPU) — Chờ Nghiệm Thu GUI
 
 ## 1. VAI TRÒ & TRÁCH NHIỆM
 Đây là trái tim đồ họa phân biệt Darkworks với FilmCraft và Premiere truyền thống. Module này thay thế hoàn toàn danh sách tuyến tính `Vec<EffectInstance>` bằng mạng lưới đồ thị có hướng không chu trình (Directed Acyclic Graph - DAG), hỗ trợ các container đóng gói (Black Node), trạm tự động hóa quy trình (Action Node), công cụ tổ chức canvas ComfyUI Style, và khả năng mở rộng vô hạn qua Code Node (Custom WGSL JIT Shader).
@@ -60,6 +60,12 @@
   - `NodeGraphPresetDoc`: Lưu metadata (`name`, `category`, `version`, `description`) + trọn vẹn `NodeGraphDoc` (`nodes`, `pos`, `custom_title`, `wires`, `groups`), giữ tương thích ngược preset cũ.
   - Thư mục User Presets dùng chung mọi project tại `<data_dir>/Node Presets/`.
   - Hỗ trợ `chain_node_graphs` cho 2 chế độ áp Preset: **Thay thế (Replace)** hoặc **Nối tiếp trước `Final Output` (Chain)**.
+- **Node & Preset Library Browser, Quick Search & Thumbnail Parity (`Task 3.9`):**
+  - **18/18 `lumetri_presets` ➔ `DarkNode::ColorGrade` (CPU + GPU):** Mở rộng `ColorGrade` (`#[serde(default)]` tương thích ngược) thêm `look`, `look_intensity`, `wheel_shadows/midtones/highlights`, `curve_luma/red/green/blue`, và 2 Compute ops `NodeFxOp::ColorLookWheels` + `ColorCurve1D` trong `node_fx.wgsl` (`631d`).
+  - **Catalog L0 (`crates/node-graph-core`):** `preset_library.rs` (`202d`, `PresetSource`, `LibraryCategory`, `PresetCatalogEntry`, bộ lọc tìm kiếm + alias FilmCraft), `preset_catalog_color.rs` (`289d`, 18 ColorLook presets), `preset_catalog_fx.rs` (`411d`, Micro-Presets thay Video Effects/Transitions).
+  - **Renderer Thumbnail Thống Nhất (`crates/render/src/nodes/preview.rs`, `126d`):** `preview_node_graph_thumbnail(doc, w, h)` tận dụng `lumetri_presets::preview_image(w, h)` làm đầu vào `VideoInput` và giả lập giá trị mẫu cho `TimeDriver` / `AudioReactor`.
+  - **Engine Apply/Chain (`crates/engine/src/node_graph_presets.rs`, `147d`):** Lệnh `nodeGraph.applyPresetToClip` hỗ trợ `chain` (`true/false`) và Undo/Redo `Ctrl+Z`.
+  - **UI Responsive Library, Pop-out Gallery & Quick Search (`crates/ui-egui/src/panels/`):** `node_graph_browser.rs` (`619d`, `PanelKind::NodeLibrary` hẹp 1 cột `< 480px` / rộng nhiều cột `>= 480px`, Pop-out Gallery Virtual Scroll `ScrollArea::show_rows`), `node_graph_thumb_cache.rs` (`251d`, lazy render tối đa 2 thumb/frame, PNG disk cache `<data_dir>/Node Presets/.cache/`, `node_preset_prefs.json`, dùng `collect_all_presets_with_state` khi đang giữ khóa `NodeGraphState` để tránh tự deadlock), `node_graph_quick_search.rs` (`365d`, bấm `Tab` trên Canvas tìm cả 18 Atomic Nodes lẫn Presets), và `DragPayload` thả Preset trực tiếp lên Canvas hoặc Clip Timeline (`timeline/interact.rs`).
 - **Bố Cục UI & Render Nodes (`node_controls.rs`, `crates/render/src/`):**
   - `render_node_body` dùng `ui.vertical` (`set_max_width(210.0)`) khắc phục triệt để xung đột `Layout::left_to_right` của `egui_snarl`.
   - FX Clip (`AdjustmentLayer`) trong `crates/render/src/lib.rs` phân biệt đồ thị có `VideoInput` (`canvas.set(adj)`) và đồ thị overlay không có `VideoInput` (`blend::composite` đè lên `below`).
@@ -71,21 +77,22 @@
 
 ## 3. CẤU TRÚC PHÂN TẦNG SOURCE CODE
 ```text
-crates/node-graph-core/    # Layer 0 (không egui): doc.rs (181d), evaluator.rs (489d), node.rs (589d), node_fx_types.rs (281d), preset.rs, wgsl_parser.rs
-crates/node-graph/         # Layer 5 (egui_snarl UI): doc.rs, node_controls.rs (579d), node_controls_fx.rs (405d), viewer.rs (599d), preset.rs, history.rs, group.rs
+crates/node-graph-core/    # Layer 0 (không egui): doc.rs, evaluator.rs, node.rs, node_fx_types.rs, preset.rs (607d), preset_library.rs (202d), preset_catalog_color.rs (289d), preset_catalog_fx.rs (411d), wgsl_parser.rs
+crates/node-graph/         # Layer 5 (egui_snarl UI): doc.rs, node_controls.rs, node_controls_fx.rs, viewer.rs, preset.rs, history.rs, group.rs
 crates/render/src/
-├── node_graph.rs          # DAG execution dispatcher (480d: đường đa nhánh / Garbage Matte / Matte Out / clip_duration_sec)
-├── node_graph_tests.rs    # Unit tests cho eval_item_graph, AudioReactor & Transition parity (481d)
+├── node_graph.rs          # DAG execution dispatcher (đường đa nhánh / Garbage Matte / Matte Out / clip_duration_sec)
+├── node_graph_tests.rs    # Unit tests cho eval_item_graph, AudioReactor & Transition parity
 └── nodes/
-    ├── gpu_plan.rs        # Graph planner/scheduler (389d): Apply to Clip, Single-wired Blend, Blend(V1/All Below), AdjustmentLayer
-    ├── gpu_plan_tests.rs  # Unit tests cho GPU planner (578d)
-    ├── node_fx_ops.rs     # 15 NodeFxOp + CPU parity (550d, gồm ResampleArea)
-    ├── node_fx_distort_cpu.rs # CPU parity helpers cho distort & resample_area_cpu (327d)
-    ├── color.rs           # ColorGrade & Keyer (CPU + push_*_gpu_op, 383d)
-    ├── blur_distort.rs    # BlurSharpen & DistortLens (CPU + push_*_gpu_ops, 450d)
-    ├── transform_blend.rs # Transform2D (Resample/ResampleArea/Skew), CropMask, Blend, Transition -> FilmCraft apply_scaled (308d)
-    └── shape.rs / text.rs / signals.rs (524d)
-crates/gpu/src/            # node_fx.rs (198d) + node_fx.wgsl (526d), fx.rs + fx.wgsl, custom_wgsl.rs
-crates/engine/src/node_graph.rs # Lệnh Session::execute (nodeGraph.*, 661d)
-crates/ui-egui/src/panels/ # node_graph*, node_graph_bridge.rs (401d), monitor.rs (Shared Eyedropper)
+    ├── gpu_plan.rs        # Graph planner/scheduler: Apply to Clip, Single-wired Blend, Blend(V1/All Below), AdjustmentLayer
+    ├── gpu_plan_tests.rs  # Unit tests cho GPU planner
+    ├── preview.rs         # preview_node_graph_thumbnail thống nhất cho Preset Browser (126d)
+    ├── node_fx_ops.rs     # NodeFxOp + CPU parity (gồm ResampleArea, ColorLookWheels, ColorCurve1D)
+    ├── node_fx_distort_cpu.rs # CPU parity helpers cho distort & resample_area_cpu
+    ├── color.rs           # ColorGrade (18/18 Lumetri) & Keyer (CPU + push_*_gpu_op)
+    ├── blur_distort.rs    # BlurSharpen & DistortLens (CPU + push_*_gpu_ops)
+    ├── transform_blend.rs # Transform2D (Resample/ResampleArea/Skew), CropMask, Blend, Transition -> FilmCraft apply_scaled
+    └── shape.rs / text.rs / signals.rs
+crates/gpu/src/            # node_fx.rs (218d) + node_fx.wgsl (631d), fx.rs + fx.wgsl, custom_wgsl.rs
+crates/engine/src/node_graph.rs & node_graph_presets.rs (147d) # Lệnh Session::execute (nodeGraph.*, nodeGraph.applyPresetToClip)
+crates/ui-egui/src/panels/ # node_graph.rs (685d), node_graph_browser.rs (619d), node_graph_thumb_cache.rs (251d), node_graph_quick_search.rs (365d), node_graph_bridge.rs (401d), node_graph_presets.rs (490d), monitor.rs (Shared Eyedropper)
 ```

@@ -75,6 +75,7 @@ impl FilmcraftApp {
         self.pending_timeline_drop = None;
         panels::dialogs::show(self, &ctx);
         panels::file_dialogs::show_overwrite(self, &ctx);
+        panels::node_graph_browser::show_gallery_modal(self, &ctx);
         if !self.ui.show_status_bar {
             return;
         }

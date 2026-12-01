@@ -34,9 +34,12 @@ pub mod motion_path;
 pub mod multicam;
 pub mod node_graph;
 pub mod node_graph_bridge;
+pub mod node_graph_browser;
 pub mod node_graph_groups;
 pub mod node_graph_menus;
 pub mod node_graph_presets;
+pub mod node_graph_quick_search;
+pub mod node_graph_thumb_cache;
 pub mod notes;
 pub mod panel_state;
 pub mod presets;
@@ -151,6 +154,7 @@ pub fn show(app: &mut FilmcraftApp, ui: &mut egui::Ui, p: PanelKind, rect: Rect)
         PanelKind::Effects => effects::show(app, ui, rect),
         PanelKind::EffectControls => effect_controls::show(app, ui, rect),
         PanelKind::NodeGraph => node_graph::show(app, ui, rect),
+        PanelKind::NodeLibrary => node_graph_browser::show_panel(app, ui, rect),
         PanelKind::AudioMeters => meters::show(app, ui, rect),
         PanelKind::LumetriColor => lumetri::show(app, ui, rect),
         PanelKind::Properties if graphics::graphic_selected(app) => graphics::properties(app, ui, rect),
@@ -231,10 +235,39 @@ pub fn start_drag_effect(ui: &egui::Ui, id: &str) {
 }
 /// Prefix of a dragged effect payload that names a Color Grading preset rather than an effect id.
 pub const LUMETRI_PRESET_PREFIX: &str = "lumetri:";
+/// Prefix of a dragged Darkworks Node Graph preset.
+pub const NODE_PRESET_PREFIX: &str = "node_preset:";
 /// A Color Grading preset (Effects ▸ Color Grading Presets) dragged onto a clip: an effect payload
 /// `lumetri:<name>` the Timeline applies with `lumetri.applyPreset`.
 pub fn start_drag_lumetri_preset(ui: &egui::Ui, name: &str) {
     start_drag_effect(ui, &format!("{LUMETRI_PRESET_PREFIX}{name}"));
+}
+#[derive(Clone)]
+struct DraggedNodePreset {
+    name: String,
+    doc: darkworks_node_graph_core::NodeGraphDoc,
+}
+fn node_preset_drag_id() -> egui::Id {
+    egui::Id::unique("darkworks-dragged-node-preset")
+}
+pub fn start_drag_node_preset(
+    ui: &egui::Ui,
+    name: &str,
+    doc: darkworks_node_graph_core::NodeGraphDoc,
+) {
+    ui.ctx()
+        .data_mut(|d| d.insert_temp(node_preset_drag_id(), Some(DraggedNodePreset { name: name.to_string(), doc })));
+    start_drag_effect(ui, &format!("{NODE_PRESET_PREFIX}{name}"));
+}
+pub fn dragged_node_preset(
+    ui: &egui::Ui,
+) -> Option<(String, darkworks_node_graph_core::NodeGraphDoc)> {
+    let e = dragged_effect(ui)?;
+    e.strip_prefix(NODE_PRESET_PREFIX)?;
+    ui.ctx()
+        .data(|d| d.get_temp::<Option<DraggedNodePreset>>(node_preset_drag_id()))
+        .flatten()
+        .map(|p| (p.name, p.doc))
 }
 #[derive(Clone, Debug)]
 struct DragPayloadBox(DragPayload);
@@ -277,6 +310,7 @@ pub fn dragged_effect(ui: &egui::Ui) -> Option<String> {
 }
 pub fn clear_drag(ui: &egui::Ui) {
     ui.ctx().data_mut(|d| d.insert_temp::<Option<DragPayloadBox>>(payload_id(), None));
+    ui.ctx().data_mut(|d| d.insert_temp::<Option<DraggedNodePreset>>(node_preset_drag_id(), None));
 }
 
 /// Temp-store key marking a cancelled drag until the button is released, so it cannot restart immediately.
@@ -324,11 +358,17 @@ pub fn drag_ghost(app: &FilmcraftApp, ui: &egui::Ui) {
                 format!("{name} · {mode} · {:.2} s", s.range.duration.seconds())
             }
             DragPayload::Template(_, name) => name.clone(),
-            DragPayload::Effect(e) => match (e.strip_prefix("preset:"), e.strip_prefix(LUMETRI_PRESET_PREFIX)) {
-                (Some(name), _) => name.to_string(),
-                (_, Some(name)) => crate::i18n::t(name).to_string(),
-                _ => filmcraft_project::find_effect(e).map(|d| d.name.to_string()).unwrap_or_default(),
-            },
+            DragPayload::Effect(e) => {
+                if let Some(name) = e.strip_prefix("preset:") {
+                    name.to_string()
+                } else if let Some(name) = e.strip_prefix(LUMETRI_PRESET_PREFIX) {
+                    crate::i18n::t(name).to_string()
+                } else if let Some(name) = e.strip_prefix(NODE_PRESET_PREFIX) {
+                    format!("◈ {name}")
+                } else {
+                    filmcraft_project::find_effect(e).map(|d| d.name.to_string()).unwrap_or_default()
+                }
+            }
         };
         let painter = ctx.layer_painter(egui::LayerId::new(egui::Order::Tooltip, egui::Id::unique("drag-ghost")));
         let r = Rect::from_min_size(p + egui::vec2(12.0, 8.0), egui::vec2(label.len() as f32 * 7.0 + 16.0, 20.0));

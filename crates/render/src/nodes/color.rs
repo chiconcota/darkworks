@@ -4,15 +4,19 @@ use darkworks_node_graph_core::{
     DarkNode, EvaluationContext, KeyerMode, KeyerOutput, NodeGraphDoc,
 };
 
+use filmcraft_color::luma709;
+use filmcraft_geom::Vec2;
+
+use crate::effects::{apply_look, curve_lut, dec, enc, is_identity_curve, wheel_rgb};
 use crate::gpufx::FxOp;
 use crate::image::Image;
 use crate::nodes::node_fx_ops::{KEYER_OUT_ALPHA, KEYER_OUT_COMPOSITE, NodeFxOp, keyer_output_code};
 use crate::nodes::signals::modulated_scalar_add_scaled;
 use crate::nodes::transform_blend::apply_mask_alpha;
 
-/// Tham số chỉnh màu mở rộng của `ColorGrade` Node (bao gồm toàn bộ bộ điều khiển Lumetri cơ bản + Split Tone).
+/// Tham số chỉnh màu mở rộng của `ColorGrade` Node (đầy đủ 18/18 Lumetri Presets).
 #[derive(Debug, Clone, Copy)]
-pub(crate) struct ColorGradeParams {
+pub(crate) struct ColorGradeParams<'a> {
     pub exposure: f32,
     pub contrast: f32,
     pub saturation: f32,
@@ -31,9 +35,18 @@ pub(crate) struct ColorGradeParams {
     pub faded_film: f32,
     pub shadow_tint: [f32; 3],
     pub highlight_tint: [f32; 3],
+    pub look: u8,
+    pub look_intensity: f32,
+    pub wheel_shadows: [f32; 2],
+    pub wheel_midtones: [f32; 2],
+    pub wheel_highlights: [f32; 2],
+    pub curve_luma: &'a [[f32; 2]],
+    pub curve_red: &'a [[f32; 2]],
+    pub curve_green: &'a [[f32; 2]],
+    pub curve_blue: &'a [[f32; 2]],
 }
 
-fn lumetri_grade_op(p: &ColorGradeParams, size: [usize; 2], creative_on: bool) -> FxOp {
+fn lumetri_grade_op(p: &ColorGradeParams<'_>, size: [usize; 2], creative_on: bool) -> FxOp {
     let temp = (p.temperature / 100.0).clamp(-1.5, 1.5);
     let tint = (p.tint / 100.0).clamp(-1.5, 1.5);
     let aspect = if size[1] > 0 { (size[0] as f32 / size[1] as f32).max(1e-4) } else { 1.0 };
@@ -61,8 +74,123 @@ fn lumetri_grade_op(p: &ColorGradeParams, size: [usize; 2], creative_on: bool) -
     }
 }
 
-pub(crate) fn apply_color_grade(img: &mut Image, p: &ColorGradeParams) {
-    // 1. B&W và Invert chạy trước để các bước chỉnh màu/nhuộm màu tiếp theo hoạt động đúng trên kết quả
+fn to_wheel_rgb(v: [f32; 2]) -> [f32; 3] {
+    wheel_rgb(Vec2::new(v[0] as f64, v[1] as f64))
+}
+
+fn build_lut_24(pts: &[[f32; 2]]) -> Option<[f32; 24]> {
+    if pts.len() < 2 || is_identity_curve(pts) {
+        return None;
+    }
+    let samples = curve_lut(pts, 24);
+    let mut lut = [0.0f32; 24];
+    for (dst, src) in lut.iter_mut().zip(samples.iter()) {
+        *dst = *src;
+    }
+    Some(lut)
+}
+
+#[inline]
+fn sample_lut_24(lut: &[f32; 24], x: f32) -> f32 {
+    let p = x.clamp(0.0, 1.0) * 23.0;
+    let i = p as usize;
+    let j = (i + 1).min(23);
+    lut[i] + (lut[j] - lut[i]) * (p - i as f32)
+}
+
+pub(crate) fn color_look_wheels_cpu(
+    img: &mut Image,
+    look: u8,
+    look_k: f32,
+    ws: [f32; 3],
+    wm: [f32; 3],
+    wh: [f32; 3],
+) {
+    let has_wheels = ws.iter().chain(&wm).chain(&wh).any(|v| v.abs() > 1e-5);
+    if (look == 0 || look_k.abs() <= 1e-5) && !has_wheels {
+        return;
+    }
+    for px in img.px.as_chunks_mut::<4>().0 {
+        let a = px[3];
+        if a <= 1e-6 {
+            continue;
+        }
+        let mut v = enc([px[0] / a, px[1] / a, px[2] / a]);
+        if look > 0 && look_k.abs() > 1e-5 {
+            let lk = apply_look(u32::from(look), v);
+            v = [
+                v[0] + (lk[0] - v[0]) * look_k,
+                v[1] + (lk[1] - v[1]) * look_k,
+                v[2] + (lk[2] - v[2]) * look_k,
+            ];
+        }
+        if has_wheels {
+            let l = luma709(v[0], v[1], v[2]).clamp(0.0, 1.0);
+            let wsh = (1.0 - l).powi(2);
+            let whi = l * l;
+            let wmid = (1.0 - wsh - whi).max(0.0);
+            for k in 0..3 {
+                v[k] += ws[k] * 0.3 * wsh;
+                v[k] += wm[k] * 0.3 * wmid;
+                v[k] *= 1.0 + wh[k] * 0.5 * whi;
+            }
+        }
+        let res = dec(v);
+        px[0] = res[0] * a;
+        px[1] = res[1] * a;
+        px[2] = res[2] * a;
+    }
+}
+
+pub(crate) fn color_curve_1d_cpu(img: &mut Image, channel: u8, lut: &[f32; 24]) {
+    for px in img.px.as_chunks_mut::<4>().0 {
+        let a = px[3];
+        if a <= 1e-6 {
+            continue;
+        }
+        let mut v = enc([px[0] / a, px[1] / a, px[2] / a]);
+        match channel {
+            0 => v = v.map(|q| sample_lut_24(lut, q)),
+            1 => v[0] = sample_lut_24(lut, v[0]),
+            2 => v[1] = sample_lut_24(lut, v[1]),
+            3 => v[2] = sample_lut_24(lut, v[2]),
+            _ => {}
+        }
+        let res = dec(v);
+        px[0] = res[0] * a;
+        px[1] = res[1] * a;
+        px[2] = res[2] * a;
+    }
+}
+
+fn push_advanced_color_ops(p: &ColorGradeParams<'_>, ops: &mut Vec<FxOp>) {
+    let ws = to_wheel_rgb(p.wheel_shadows);
+    let wm = to_wheel_rgb(p.wheel_midtones);
+    let wh = to_wheel_rgb(p.wheel_highlights);
+    let look_k = (p.look_intensity / 100.0).clamp(0.0, 2.0);
+    let has_wheels = ws.iter().chain(&wm).chain(&wh).any(|v| v.abs() > 1e-5);
+    if (p.look > 0 && look_k.abs() > 1e-5) || has_wheels {
+        ops.push(FxOp::Node(NodeFxOp::ColorLookWheels {
+            look: p.look,
+            look_k,
+            ws,
+            wm,
+            wh,
+        }));
+    }
+    for (ch, pts) in [
+        (0u8, p.curve_luma),
+        (1u8, p.curve_red),
+        (2u8, p.curve_green),
+        (3u8, p.curve_blue),
+    ] {
+        if let Some(lut) = build_lut_24(pts) {
+            ops.push(FxOp::Node(NodeFxOp::ColorCurve1D { channel: ch, lut }));
+        }
+    }
+}
+
+pub(crate) fn apply_color_grade(img: &mut Image, p: &ColorGradeParams<'_>) {
     if p.black_and_white {
         FxOp::BlackWhite.apply(img);
     }
@@ -73,7 +201,12 @@ pub(crate) fn apply_color_grade(img: &mut Image, p: &ColorGradeParams) {
     let has_split_tone = p.shadow_tint.iter().any(|&v| (v - 0.5).abs() > 1e-3)
         || p.highlight_tint.iter().any(|&v| (v - 0.5).abs() > 1e-3);
     let creative_on = has_split_tone || p.faded_film.abs() > 1e-3 || p.vibrance.abs() > 1e-3;
-    let use_lumetri = p.highlights.abs() > 1e-3
+    let use_lumetri = p.exposure.abs() > 1e-4
+        || (p.contrast - 1.0).abs() > 1e-4
+        || (p.saturation - 1.0).abs() > 1e-4
+        || p.temperature.abs() > 1e-4
+        || p.tint.abs() > 1e-4
+        || p.highlights.abs() > 1e-3
         || p.shadows.abs() > 1e-3
         || p.whites.abs() > 1e-3
         || p.blacks.abs() > 1e-3
@@ -81,31 +214,6 @@ pub(crate) fn apply_color_grade(img: &mut Image, p: &ColorGradeParams) {
 
     if use_lumetri {
         lumetri_grade_op(p, [img.w, img.h], creative_on).apply(img);
-    } else {
-        if p.exposure.abs() > 1e-4 {
-            let gain = 2.0_f32.powf(p.exposure.clamp(-5.0, 5.0));
-            img.map_rgb(|c, _, _| [c[0] * gain, c[1] * gain, c[2] * gain]);
-        }
-        if (p.contrast - 1.0).abs() > 1e-4 || (p.saturation - 1.0).abs() > 1e-4 {
-            FxOp::ProcAmp {
-                br: 0.0,
-                co: p.contrast.max(0.0),
-                hue: 0.0,
-                sat: p.saturation.max(0.0),
-            }
-            .apply(img);
-        }
-        if p.temperature.abs() > 1e-4 || p.tint.abs() > 1e-4 {
-            let t = p.temperature * 0.2;
-            let tn = p.tint * 0.2;
-            FxOp::ColorBalance {
-                sh: [t, -tn, -t],
-                md: [t, -tn, -t],
-                hi: [t, -tn, -t],
-                preserve: true,
-            }
-            .apply(img);
-        }
     }
 
     if (p.gamma - 1.0).abs() > 1e-4 {
@@ -119,30 +227,11 @@ pub(crate) fn apply_color_grade(img: &mut Image, p: &ColorGradeParams) {
         }
         .apply(img);
     }
-}
 
-fn lumetri_exposure_op(eff_exp: f32) -> FxOp {
-    FxOp::Lumetri {
-        gains: [1.0, 1.0, 1.0],
-        exposure: 2.0_f32.powf(eff_exp.clamp(-5.0, 5.0)),
-        contrast: 0.0,
-        hl: 0.0,
-        sh: 0.0,
-        wh: 0.0,
-        bl: 0.0,
-        sat: 1.0,
-        creative_on: false,
-        faded: 0.0,
-        vib: 0.0,
-        st: [0.5; 3],
-        ht: [0.5; 3],
-        vignette_on: false,
-        va: 0.0,
-        vmid: 0.5,
-        vround: 0.0,
-        vfeather: 0.5,
-        aspect: 1.0,
-        gpu_capable: true,
+    let mut adv = Vec::new();
+    push_advanced_color_ops(p, &mut adv);
+    for op in adv {
+        op.apply(img);
     }
 }
 
@@ -174,6 +263,15 @@ pub(crate) fn push_color_grade_gpu_ops(
         faded_film,
         shadow_tint,
         highlight_tint,
+        look,
+        look_intensity,
+        wheel_shadows,
+        wheel_midtones,
+        wheel_highlights,
+        curve_luma,
+        curve_red,
+        curve_green,
+        curve_blue,
     } = node
     else {
         return;
@@ -188,54 +286,47 @@ pub(crate) fn push_color_grade_gpu_ops(
     let has_split = shadow_tint.iter().any(|&v| (v - 0.5).abs() > 1e-3)
         || highlight_tint.iter().any(|&v| (v - 0.5).abs() > 1e-3);
     let creative_on = has_split || faded_film.abs() > 1e-3 || vibrance.abs() > 1e-3;
-    let use_lum = highlights.abs() > 1e-3
+    let p = ColorGradeParams {
+        exposure: eff_exp,
+        contrast: *contrast,
+        saturation: *saturation,
+        temperature: *temperature,
+        tint: *tint,
+        gamma: *gamma,
+        invert: *invert,
+        black_and_white: *black_and_white,
+        tint_color: *tint_color,
+        tint_amount: *tint_amount,
+        highlights: *highlights,
+        shadows: *shadows,
+        whites: *whites,
+        blacks: *blacks,
+        vibrance: *vibrance,
+        faded_film: *faded_film,
+        shadow_tint: *shadow_tint,
+        highlight_tint: *highlight_tint,
+        look: *look,
+        look_intensity: *look_intensity,
+        wheel_shadows: *wheel_shadows,
+        wheel_midtones: *wheel_midtones,
+        wheel_highlights: *wheel_highlights,
+        curve_luma,
+        curve_red,
+        curve_green,
+        curve_blue,
+    };
+    let use_lum = eff_exp.abs() > 1e-4
+        || (*contrast - 1.0).abs() > 1e-4
+        || (*saturation - 1.0).abs() > 1e-4
+        || temperature.abs() > 1e-4
+        || tint.abs() > 1e-4
+        || highlights.abs() > 1e-3
         || shadows.abs() > 1e-3
         || whites.abs() > 1e-3
         || blacks.abs() > 1e-3
         || creative_on;
     if use_lum {
-        let p = ColorGradeParams {
-            exposure: eff_exp,
-            contrast: *contrast,
-            saturation: *saturation,
-            temperature: *temperature,
-            tint: *tint,
-            gamma: *gamma,
-            invert: *invert,
-            black_and_white: *black_and_white,
-            tint_color: *tint_color,
-            tint_amount: *tint_amount,
-            highlights: *highlights,
-            shadows: *shadows,
-            whites: *whites,
-            blacks: *blacks,
-            vibrance: *vibrance,
-            faded_film: *faded_film,
-            shadow_tint: *shadow_tint,
-            highlight_tint: *highlight_tint,
-        };
         ops.push(lumetri_grade_op(&p, size, creative_on));
-    } else {
-        if eff_exp.abs() > 1e-4 {
-            ops.push(lumetri_exposure_op(eff_exp));
-        }
-        if (*contrast - 1.0).abs() > 1e-4 || (*saturation - 1.0).abs() > 1e-4 {
-            ops.push(FxOp::ProcAmp {
-                br: 0.0,
-                co: contrast.max(0.0),
-                hue: 0.0,
-                sat: saturation.max(0.0),
-            });
-        }
-        if temperature.abs() > 1e-4 || tint.abs() > 1e-4 {
-            let (t0, tn0) = (*temperature * 0.2, *tint * 0.2);
-            ops.push(FxOp::ColorBalance {
-                sh: [t0, -tn0, -t0],
-                md: [t0, -tn0, -t0],
-                hi: [t0, -tn0, -t0],
-                preserve: true,
-            });
-        }
     }
     if (*gamma - 1.0).abs() > 1e-4 {
         ops.push(FxOp::Gamma { g: gamma.clamp(0.1, 5.0) });
@@ -247,6 +338,7 @@ pub(crate) fn push_color_grade_gpu_ops(
             amount: tint_amount.clamp(0.0, 1.0),
         });
     }
+    push_advanced_color_ops(&p, ops);
 }
 
 /// Tham số tách phông Pro của `Keyer` (`Ultra Keyer`).

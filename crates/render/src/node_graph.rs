@@ -104,20 +104,18 @@ pub(crate) fn eval_item_graph_inner(
 
     let sx = w as f32 / seq.settings.width.max(1) as f32;
     let sy = h as f32 / seq.settings.height.max(1) as f32;
-    let scale_xy = (sx, sy);
-
-    let mut textures: HashMap<(usize, usize), Image> = HashMap::new();
-    let mut use_counts = count_wire_uses(doc);
-    let mut final_output: Option<Image> = None;
-
-    for step in &plan.steps {
-        if filmcraft_media::cancel::cancelled() {
-            visited.remove(&item.id);
-            return None;
-        }
-        let id = step.node_id;
-        let out_img: Option<Image> = match &step.node {
-            DarkNode::VideoInput { track_name } => Some(resolve_video_input(
+    let out = eval_doc_with_video_input(
+        doc,
+        &plan,
+        &sig_ctx,
+        w,
+        h,
+        (sx, sy),
+        opts.scale,
+        time_sec,
+        true,
+        |track_name| {
+            resolve_video_input(
                 track_name,
                 project,
                 seq,
@@ -131,7 +129,41 @@ pub(crate) fn eval_item_graph_inner(
                 h,
                 depth,
                 visited,
-            )),
+            )
+        },
+    );
+    visited.remove(&item.id);
+    out
+}
+
+/// Đánh giá [`NodeGraphDoc`] với hàm cung cấp [`Image`] cho mọi `VideoInput`.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn eval_doc_with_video_input(
+    doc: &NodeGraphDoc,
+    plan: &darkworks_node_graph_core::DagDocPlan,
+    sig_ctx: &darkworks_node_graph_core::EvaluationContext,
+    w: usize,
+    h: usize,
+    scale_xy: (f32, f32),
+    px_scale: f32,
+    time_sec: f64,
+    check_cancel: bool,
+    mut video_input_fn: impl FnMut(&str) -> Image,
+) -> Option<Image> {
+    let mut textures: HashMap<(usize, usize), Image> = HashMap::new();
+    let mut use_counts = count_wire_uses(doc);
+    let mut final_output: Option<Image> = None;
+
+    for step in &plan.steps {
+        if check_cancel && filmcraft_media::cancel::cancelled() {
+            for (_, img) in textures {
+                recycle_f32(img.px);
+            }
+            return None;
+        }
+        let id = step.node_id;
+        let out_img: Option<Image> = match &step.node {
+            DarkNode::VideoInput { track_name } => Some(video_input_fn(track_name)),
             DarkNode::ShapeGenerator {
                 shape_type,
                 size,
@@ -142,7 +174,7 @@ pub(crate) fn eval_item_graph_inner(
                 stroke_color,
                 feather,
             } => {
-                let eff_pos = modulated_vec2_add(doc, &sig_ctx, id, 0, *position);
+                let eff_pos = modulated_vec2_add(doc, sig_ctx, id, 0, *position);
                 Some(render_shape(
                     *shape_type,
                     *size,
@@ -171,7 +203,7 @@ pub(crate) fn eval_item_graph_inner(
                 stroke_color,
                 stroke_width,
             } => {
-                let eff_pos = modulated_vec2_add(doc, &sig_ctx, id, 0, *position);
+                let eff_pos = modulated_vec2_add(doc, sig_ctx, id, 0, *position);
                 Some(render_text(
                     text,
                     *font_size,
@@ -187,7 +219,7 @@ pub(crate) fn eval_item_graph_inner(
                     *stroke_width,
                     w,
                     h,
-                    opts.scale,
+                    px_scale,
                 ))
             }
             DarkNode::ColorGrade {
@@ -209,9 +241,18 @@ pub(crate) fn eval_item_graph_inner(
                 faded_film,
                 shadow_tint,
                 highlight_tint,
+                look,
+                look_intensity,
+                wheel_shadows,
+                wheel_midtones,
+                wheel_highlights,
+                curve_luma,
+                curve_red,
+                curve_green,
+                curve_blue,
             } => {
                 let mut img = take_or_clone_texture(doc, &mut textures, &mut use_counts, id, 0, w, h);
-                let eff_exposure = modulated_scalar_add_scaled(doc, &sig_ctx, id, 1, *exposure, 2.5);
+                let eff_exposure = modulated_scalar_add_scaled(doc, sig_ctx, id, 1, *exposure, 2.5);
                 apply_color_grade(
                     &mut img,
                     &ColorGradeParams {
@@ -233,6 +274,15 @@ pub(crate) fn eval_item_graph_inner(
                         faded_film: *faded_film,
                         shadow_tint: *shadow_tint,
                         highlight_tint: *highlight_tint,
+                        look: *look,
+                        look_intensity: *look_intensity,
+                        wheel_shadows: *wheel_shadows,
+                        wheel_midtones: *wheel_midtones,
+                        wheel_highlights: *wheel_highlights,
+                        curve_luma,
+                        curve_red,
+                        curve_green,
+                        curve_blue,
                     },
                 );
                 Some(img)
@@ -249,7 +299,7 @@ pub(crate) fn eval_item_graph_inner(
                 center,
             } => {
                 let mut img = take_or_clone_texture(doc, &mut textures, &mut use_counts, id, 0, w, h);
-                let eff_radius = modulated_scalar_mul(doc, &sig_ctx, id, 1, *radius);
+                let eff_radius = modulated_scalar_mul(doc, sig_ctx, id, 1, *radius);
                 apply_blur_sharpen(
                     &mut img,
                     *blur_type,
@@ -261,7 +311,7 @@ pub(crate) fn eval_item_graph_inner(
                     *repeat_edge,
                     *bokeh_sides,
                     *center,
-                    opts.scale,
+                    px_scale,
                 );
                 Some(img)
             }
@@ -273,8 +323,8 @@ pub(crate) fn eval_item_graph_inner(
                 feather,
             } => {
                 let mut img = take_or_clone_texture(doc, &mut textures, &mut use_counts, id, 0, w, h);
-                let eff_intensity = modulated_scalar(doc, &sig_ctx, id, 1, *intensity);
-                let eff_center = modulated_vec2(doc, &sig_ctx, id, 2, *center);
+                let eff_intensity = modulated_scalar(doc, sig_ctx, id, 1, *intensity);
+                let eff_center = modulated_vec2(doc, sig_ctx, id, 2, *center);
                 apply_distort(
                     &mut img,
                     *distort_type,
@@ -283,7 +333,7 @@ pub(crate) fn eval_item_graph_inner(
                     eff_center,
                     *feather,
                     time_sec,
-                    opts.scale,
+                    px_scale,
                 );
                 Some(img)
             }
@@ -331,7 +381,7 @@ pub(crate) fn eval_item_graph_inner(
                         spill_luma: *spill_luma,
                         luma_threshold: *luma_threshold,
                         luma_cutoff: *luma_cutoff,
-                        px_scale: opts.scale,
+                        px_scale,
                     },
                     gm.as_ref(),
                     need_matte_out,
@@ -357,10 +407,10 @@ pub(crate) fn eval_item_graph_inner(
                 skew_axis,
             } => {
                 let mut img = take_or_clone_texture(doc, &mut textures, &mut use_counts, id, 0, w, h);
-                let pos = modulated_vec2_add(doc, &sig_ctx, id, 1, *position);
-                let s_mod = modulated_scalar_mul(doc, &sig_ctx, id, 2, 1.0);
-                let rot_mod = modulated_scalar_add(doc, &sig_ctx, id, 3, *rotation_deg);
-                let op_mod = modulated_scalar_mul(doc, &sig_ctx, id, 4, *opacity).clamp(0.0, 1.0);
+                let pos = modulated_vec2_add(doc, sig_ctx, id, 1, *position);
+                let s_mod = modulated_scalar_mul(doc, sig_ctx, id, 2, 1.0);
+                let rot_mod = modulated_scalar_add(doc, sig_ctx, id, 3, *rotation_deg);
+                let op_mod = modulated_scalar_mul(doc, sig_ctx, id, 4, *opacity).clamp(0.0, 1.0);
                 let sc = if *uniform_scale {
                     [scale[0] * s_mod, scale[0] * s_mod]
                 } else {
@@ -399,7 +449,7 @@ pub(crate) fn eval_item_graph_inner(
                     x1,
                     y0,
                     y1,
-                    feather: (*feather * opts.scale).max(0.0),
+                    feather: (*feather * px_scale).max(0.0),
                 }
                 .apply(&mut img);
                 Some(img)
@@ -424,8 +474,8 @@ pub(crate) fn eval_item_graph_inner(
             } => {
                 let a = take_or_clone_texture(doc, &mut textures, &mut use_counts, id, 0, w, h);
                 let b = take_or_clone_texture(doc, &mut textures, &mut use_counts, id, 1, w, h);
-                let prog = modulated_scalar_override(doc, &sig_ctx, id, 2, *progress).clamp(0.0, 1.0);
-                let res = apply_transition(&a, &b, *transition_type, prog, *feather, *direction, opts.scale);
+                let prog = modulated_scalar_override(doc, sig_ctx, id, 2, *progress).clamp(0.0, 1.0);
+                let res = apply_transition(&a, &b, *transition_type, prog, *feather, *direction, px_scale);
                 recycle_f32(a.px);
                 recycle_f32(b.px);
                 Some(res)
@@ -435,7 +485,7 @@ pub(crate) fn eval_item_graph_inner(
             }
             DarkNode::CustomWgsl { code, .. } => {
                 let in_img = take_or_clone_texture(doc, &mut textures, &mut use_counts, id, 0, w, h);
-                let param = modulated_scalar_override(doc, &sig_ctx, id, 1, 1.0);
+                let param = modulated_scalar_override(doc, sig_ctx, id, 1, 1.0);
                 if WgslParser::parse_uniforms(code).is_ok()
                     && let Some(runner) = WGSL_RUNNER.get()
                     && let Ok(rendered) = runner(code, &in_img, time_sec as f32, param)
@@ -462,7 +512,6 @@ pub(crate) fn eval_item_graph_inner(
         }
     }
 
-    visited.remove(&item.id);
     let out = final_output.or_else(|| {
         plan.steps
             .iter()

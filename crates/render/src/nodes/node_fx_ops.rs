@@ -9,6 +9,7 @@ use rayon::prelude::*;
 
 use crate::effects::{box_blur, dec, enc, gaussian_boxes, mosaic};
 use crate::image::Image;
+use crate::nodes::color::{color_curve_1d_cpu, color_look_wheels_cpu};
 use crate::nodes::node_fx_distort_cpu::{
     chromatic_aberration_cpu, find_edges_cpu, lens_distort_cpu, noise_grain_cpu, radial_zoom_cpu,
     resample_area_cpu, ripple_wave_cpu, turbulent_displace_cpu, twirl_cpu,
@@ -110,6 +111,17 @@ pub enum NodeFxOp {
         opacity: f32,
         taps: u32,
     },
+    ColorLookWheels {
+        look: u8,
+        look_k: f32,
+        ws: [f32; 3],
+        wm: [f32; 3],
+        wh: [f32; 3],
+    },
+    ColorCurve1D {
+        channel: u8,
+        lut: [f32; 24],
+    },
 }
 
 impl NodeFxOp {
@@ -186,6 +198,10 @@ impl NodeFxOp {
                     && opacity.is_finite()
                     && inv.iter().all(|v| v.is_finite() && v.abs() < 1e7)
             }
+            Self::ColorLookWheels { look, look_k, ws, wm, wh } => {
+                *look <= 8 && look_k.is_finite() && fin(ws) && fin(wm) && fin(wh)
+            }
+            Self::ColorCurve1D { channel, lut } => *channel <= 3 && fin(lut),
         }
     }
 
@@ -258,6 +274,10 @@ impl NodeFxOp {
             Self::NoiseGrain { amt, grain, color_mix, seed } => noise_grain_cpu(img, *amt, *grain, *color_mix, *seed),
             Self::TurbulentDisplace { amt, size, ox, oy, evo } => turbulent_displace_cpu(img, *amt, *size, *ox, *oy, *evo),
             Self::ResampleArea { inv, rect, opacity, taps } => resample_area_cpu(img, *inv, *rect, *opacity, *taps),
+            Self::ColorLookWheels { look, look_k, ws, wm, wh } => {
+                color_look_wheels_cpu(img, *look, *look_k, *ws, *wm, *wh)
+            }
+            Self::ColorCurve1D { channel, lut } => color_curve_1d_cpu(img, *channel, lut),
         }
     }
 }

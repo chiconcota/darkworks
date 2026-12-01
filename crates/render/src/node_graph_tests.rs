@@ -25,17 +25,12 @@ fn eval_node_graph_shape_and_color_invert_produces_expected_pixels() {
             NodeEntry {
                 id: 1,
                 pos: [100.0, 0.0],
-                node: match DarkNode::default_color_grade() {
-                    DarkNode::ColorGrade {
-                        exposure, contrast, saturation, temperature, tint, gamma,
-                        black_and_white, tint_color, tint_amount, highlights, shadows,
-                        whites, blacks, vibrance, faded_film, shadow_tint, highlight_tint, ..
-                    } => DarkNode::ColorGrade {
-                        exposure, contrast, saturation, temperature, tint, gamma, invert: true,
-                        black_and_white, tint_color, tint_amount, highlights, shadows,
-                        whites, blacks, vibrance, faded_film, shadow_tint, highlight_tint,
-                    },
-                    other => other,
+                node: {
+                    let mut n = DarkNode::default_color_grade();
+                    if let DarkNode::ColorGrade { invert, .. } = &mut n {
+                        *invert = true;
+                    }
+                    n
                 },
                 custom_title: None,
             },
@@ -81,24 +76,28 @@ fn eval_node_graph_lumetri_tonal_and_feather_shape_work() {
     let seq_id = p.new_sequence("s", SequenceSettings { width: 64, height: 64, ..Default::default() }, 1, 0, None);
     let seq = p.sequence(seq_id).expect("sequence").clone();
 
-    let cg = match DarkNode::default_color_grade() {
-        DarkNode::ColorGrade {
-            exposure, contrast, saturation, temperature, tint, gamma, invert,
-            black_and_white, tint_color, tint_amount, ..
-        } => DarkNode::ColorGrade {
-            exposure, contrast, saturation, temperature, tint, gamma, invert,
-            black_and_white, tint_color, tint_amount,
-            highlights: -25.0,
-            shadows: 30.0,
-            whites: 0.0,
-            blacks: -10.0,
-            vibrance: 20.0,
-            faded_film: 35.0,
-            shadow_tint: [0.36, 0.52, 0.6],
-            highlight_tint: [0.64, 0.53, 0.42],
-        },
-        other => other,
-    };
+    let mut cg = DarkNode::default_color_grade();
+    if let DarkNode::ColorGrade {
+        highlights,
+        shadows,
+        whites,
+        blacks,
+        vibrance,
+        faded_film,
+        shadow_tint,
+        highlight_tint,
+        ..
+    } = &mut cg
+    {
+        *highlights = -25.0;
+        *shadows = 30.0;
+        *whites = 0.0;
+        *blacks = -10.0;
+        *vibrance = 20.0;
+        *faded_film = 35.0;
+        *shadow_tint = [0.36, 0.52, 0.6];
+        *highlight_tint = [0.64, 0.53, 0.42];
+    }
 
     let doc = NodeGraphDoc {
         nodes: vec![

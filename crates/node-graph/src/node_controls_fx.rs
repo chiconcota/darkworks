@@ -5,8 +5,8 @@ use egui::{ComboBox, DragValue, Grid, Ui};
 use egui_snarl::NodeId;
 
 use crate::node::{
-    BlurDimensions, BlurType, DarkNode, DistortType, KeyerMode, KeyerOutput, TransitionDirection,
-    TransitionType,
+    BlurDimensions, BlurType, COLOR_LOOK_NAMES, DarkNode, DistortType, KeyerMode, KeyerOutput,
+    TransitionDirection, TransitionType,
 };
 use crate::node_controls::{check_box, color_picker_rgb_ex, color_picker_rgba_ex, drag_val};
 
@@ -32,6 +32,15 @@ pub(crate) fn render_fx_controls(node_id: NodeId, node: &mut DarkNode, node_ptr:
             faded_film,
             shadow_tint,
             highlight_tint,
+            look,
+            look_intensity,
+            wheel_shadows,
+            wheel_midtones,
+            wheel_highlights,
+            curve_luma,
+            curve_red,
+            curve_green,
+            curve_blue,
         } => {
             Grid::new(("cg_grid", node_ptr)).num_columns(2).spacing([8.0, 4.0]).show(ui, |ui| {
                 ui.label("Exp:");
@@ -85,6 +94,64 @@ pub(crate) fn render_fx_controls(node_id: NodeId, node: &mut DarkNode, node_ptr:
                     ui.label("High Tint:");
                     color_picker_rgb_ex(ui, node_id, "color.highlight_tint", highlight_tint);
                     ui.end_row();
+                });
+            });
+            ui.collapsing("🎞 Look, Wheels & Curves", |ui| {
+                let look_idx = (*look as usize).min(COLOR_LOOK_NAMES.len() - 1);
+                Grid::new(("cg_adv_grid", node_ptr)).num_columns(2).spacing([8.0, 4.0]).show(ui, |ui| {
+                    ui.label("Look:");
+                    ComboBox::from_id_salt(("cg_look", node_ptr))
+                        .selected_text(COLOR_LOOK_NAMES[look_idx])
+                        .show_ui(ui, |ui| {
+                            for (i, label) in COLOR_LOOK_NAMES.iter().enumerate() {
+                                ui.selectable_value(look, i as u8, *label);
+                            }
+                        });
+                    ui.end_row();
+                    ui.label("Look %:");
+                    drag_val(ui, DragValue::new(look_intensity).range(0.0..=200.0).speed(1.0));
+                    ui.end_row();
+                    ui.label("Wh Shad:");
+                    ui.horizontal(|ui| {
+                        drag_val(ui, DragValue::new(&mut wheel_shadows[0]).range(-1.0..=1.0).speed(0.02));
+                        drag_val(ui, DragValue::new(&mut wheel_shadows[1]).range(-1.0..=1.0).speed(0.02));
+                    });
+                    ui.end_row();
+                    ui.label("Wh Mid:");
+                    ui.horizontal(|ui| {
+                        drag_val(ui, DragValue::new(&mut wheel_midtones[0]).range(-1.0..=1.0).speed(0.02));
+                        drag_val(ui, DragValue::new(&mut wheel_midtones[1]).range(-1.0..=1.0).speed(0.02));
+                    });
+                    ui.end_row();
+                    ui.label("Wh High:");
+                    ui.horizontal(|ui| {
+                        drag_val(ui, DragValue::new(&mut wheel_highlights[0]).range(-1.0..=1.0).speed(0.02));
+                        drag_val(ui, DragValue::new(&mut wheel_highlights[1]).range(-1.0..=1.0).speed(0.02));
+                    });
+                    ui.end_row();
+                });
+                let active_curves = [
+                    (!curve_luma.is_empty(), "Luma"),
+                    (!curve_red.is_empty(), "R"),
+                    (!curve_green.is_empty(), "G"),
+                    (!curve_blue.is_empty(), "B"),
+                ]
+                .into_iter()
+                .filter_map(|(on, name)| on.then_some(name))
+                .collect::<Vec<_>>();
+                ui.horizontal(|ui| {
+                    let msg = if active_curves.is_empty() {
+                        "Curves: Linear".to_string()
+                    } else {
+                        format!("Curves: {}", active_curves.join(", "))
+                    };
+                    ui.label(egui::RichText::new(msg).small().weak());
+                    if !active_curves.is_empty() && ui.small_button("Reset").clicked() {
+                        curve_luma.clear();
+                        curve_red.clear();
+                        curve_green.clear();
+                        curve_blue.clear();
+                    }
                 });
             });
             check_box(ui, invert, "⚡ Invert Colors");

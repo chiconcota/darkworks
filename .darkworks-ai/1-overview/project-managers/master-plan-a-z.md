@@ -111,6 +111,7 @@ flowchart TD
 - [x] **Task 3.8 [Kho Preset `.preset.json` Thật (Export / Import / Thư Viện Preset Lưu Sẵn)]:**
   - Đã chuẩn hóa `NodeGraphPresetDoc` (đầy đủ `nodes`, `pos`, `custom_title`, `wires`, `groups`), `💾 Save Preset` vào thư mục `<data_dir>/Node Presets/` dùng chung giữa các project, `💾 Export .preset.json`, `📥 Import Preset` và chế độ **Replace / Chain**.
 - [ ] **Task 3.9 [Node & Preset Library Browser (Tìm kiếm, Lọc, Thumbnail Preview & Kéo-Thả)]:**
+  - Kế hoạch chi tiết & checklist triển khai lưu tại [preset-library-browser.md](file:///mnt/Data/darkworks/.darkworks-ai/1-overview/project-managers/preset-library-browser.md).
   - Thay menu thả xuống nhỏ bằng **Node & Preset Library Browser** (Search bar, Category chips, Favorites, lưới Thumbnail xem trước tự render qua Node Graph, Quick Search `Tab` trên Canvas).
   - Chuyển `lumetri_presets` sang `ColorGrade` Presets (giữ thumbnail preview) và đóng gói Micro-Presets từ các Atomic Nodes, hỗ trợ kéo thả thẳng lên Clip trên Timeline.
 - **Tiêu chuẩn nghiệm thu (DoD 3):** Mở panel Node Graph 60fps; tạo dải News Ticker (nền xanh, chữ đen, chạy góc dưới) mượt mà 60fps; phân lập effect trên V1 và V2 đè lên trên; Export/Import file `.preset.json` giữ nguyên 100% dây nối & vị trí node; nhấn Run trên Action Node áp effect hàng loạt vùng In/Out; gõ code WGSL trong Custom Shader Node JIT compile hiển thị tức thì; RAM luôn `< 2GB` và file `< 700 dòng`.

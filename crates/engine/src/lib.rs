@@ -37,6 +37,7 @@ pub mod mixer;
 pub mod multicam;
 pub mod narration;
 pub mod node_graph;
+pub mod node_graph_presets;
 mod palette;
 pub mod panels;
 pub mod paste_media;

@@ -20,6 +20,8 @@ const OP_NODE_FIND_EDGES: u32 = 111;
 const OP_NODE_NOISE_GRAIN: u32 = 112;
 const OP_NODE_TURBULENT_DISPLACE: u32 = 113;
 const OP_NODE_RESAMPLE_AREA: u32 = 114;
+const OP_NODE_COLOR_LOOK_WHEELS: u32 = 115;
+const OP_NODE_COLOR_CURVE_1D: u32 = 116;
 
 fn node_step(code: u32, i1: [u32; 4], p: &[f32]) -> Step {
     let mut s = step(code, i1, p);
@@ -192,6 +194,24 @@ pub(crate) fn push_node_steps(op: &NodeFxOp, w: u32, h: u32, out: &mut Vec<Step>
                 OP_NODE_RESAMPLE_AREA,
                 *rect,
                 &[inv[0], inv[1], inv[2], inv[3], inv[4], inv[5], *opacity, *taps as f32],
+            ));
+        }
+        NodeFxOp::ColorLookWheels { look, look_k, ws, wm, wh } => {
+            out.push(node_step(
+                OP_NODE_COLOR_LOOK_WHEELS,
+                [u32::from(*look), 0, 0, 0],
+                &[
+                    ws[0], ws[1], ws[2], *look_k,
+                    wm[0], wm[1], wm[2], 0.0,
+                    wh[0], wh[1], wh[2], 0.0,
+                ],
+            ));
+        }
+        NodeFxOp::ColorCurve1D { channel, lut } => {
+            out.push(node_step(
+                OP_NODE_COLOR_CURVE_1D,
+                [u32::from(*channel), 0, 0, 0],
+                lut,
             ));
         }
     }

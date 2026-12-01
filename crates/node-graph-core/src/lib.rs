@@ -12,17 +12,25 @@ pub mod evaluator;
 pub mod node;
 pub mod node_fx_types;
 pub mod preset;
+pub mod preset_catalog_color;
+pub mod preset_catalog_fx;
+pub mod preset_library;
 pub mod types;
 
 pub use custom_shader::{WgslError, WgslParser, WgslUniform};
 pub use doc::{NodeEntry, NodeGraphDoc, NodeWire, OverlayPlacementHint, VisualGroupDoc};
 pub use evaluator::{DagDocPlan, DagDocStep, DagError, DagEvaluator, EvaluationContext};
 pub use node::{
-    ActionScope, AudioBand, BlendMode, BlurDimensions, BlurType, DarkNode, DistortType,
-    KeyerMode, KeyerOutput, ShapeType, TextAlign, TimeMode, TransitionDirection, TransitionType,
+    ActionScope, AudioBand, BlendMode, BlurDimensions, BlurType, COLOR_LOOK_NAMES, DarkNode,
+    DistortType, KeyerMode, KeyerOutput, ShapeType, TextAlign, TimeMode, TransitionDirection,
+    TransitionType,
 };
 pub use preset::{
     NodeGraphPresetDoc, PresetDocError, chain_node_graphs, ensure_preset_extension,
     sanitize_preset_filename,
+};
+pub use preset_library::{
+    LibraryCategory, PresetCatalogEntry, PresetSource, color_grade_presets, micro_fx_presets,
+    system_presets,
 };
 pub use types::NodeDataType;

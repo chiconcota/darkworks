@@ -510,20 +510,14 @@ mod tests {
                 NodeEntry {
                     id: 1,
                     pos: [240.0, 0.0],
-                    node: match DarkNode::default_color_grade() {
-                        DarkNode::ColorGrade {
-                            temperature, tint, gamma, invert, black_and_white, tint_color,
-                            tint_amount, highlights, shadows, whites, blacks, vibrance,
-                            faded_film, shadow_tint, highlight_tint, ..
-                        } => DarkNode::ColorGrade {
-                            exposure: 0.4,
-                            contrast: 1.1,
-                            saturation: 1.2,
-                            temperature, tint, gamma, invert, black_and_white, tint_color,
-                            tint_amount, highlights, shadows, whites, blacks, vibrance,
-                            faded_film, shadow_tint, highlight_tint,
-                        },
-                        other => other,
+                    node: {
+                        let mut n = DarkNode::default_color_grade();
+                        if let DarkNode::ColorGrade { exposure, contrast, saturation, .. } = &mut n {
+                            *exposure = 0.4;
+                            *contrast = 1.1;
+                            *saturation = 1.2;
+                        }
+                        n
                     },
                     custom_title: None,
                 },

@@ -23,6 +23,7 @@ pub enum PanelKind {
     Source,
     EffectControls,
     NodeGraph,
+    NodeLibrary,
     AudioClipMixer,
     Metadata,
     Program,
@@ -45,7 +46,7 @@ pub enum PanelKind {
 }
 
 impl PanelKind {
-    pub const ALL: [PanelKind; 29] = [
+    pub const ALL: [PanelKind; 30] = [
         PanelKind::Project,
         PanelKind::MediaBrowser,
         PanelKind::Libraries,
@@ -56,6 +57,7 @@ impl PanelKind {
         PanelKind::Source,
         PanelKind::EffectControls,
         PanelKind::NodeGraph,
+        PanelKind::NodeLibrary,
         PanelKind::AudioClipMixer,
         PanelKind::Metadata,
         PanelKind::Program,
@@ -88,6 +90,7 @@ impl PanelKind {
             PanelKind::Source => "Source",
             PanelKind::EffectControls => "Effect Controls",
             PanelKind::NodeGraph => "Node Graph",
+            PanelKind::NodeLibrary => "Nodes & Presets",
             PanelKind::AudioClipMixer => "Audio Clip Mixer",
             PanelKind::Metadata => "Metadata",
             PanelKind::Program => "Program",
@@ -475,7 +478,7 @@ fn workspace_root(name: &str) -> Node<PanelKind> {
                 hsplit(Ratio(0.5), tabs(&[Source, EffectControls, AudioClipMixer], 1), tabs(&[Program], 0)),
                 hsplit(Ratio(0.3), tabs(&[Project, MediaBrowser, Info, Markers, History], 0), bottom_editing()),
             ),
-            vsplit(Ratio(0.5), tabs(&[Effects], 0), tabs(&[EssentialGraphics], 0)),
+            vsplit(Ratio(0.5), tabs(&[NodeLibrary, Effects], 0), tabs(&[EssentialGraphics], 0)),
         ),
         "Audio" => hsplit(
             Ratio(0.8),
@@ -517,7 +520,7 @@ fn workspace_root(name: &str) -> Node<PanelKind> {
                 tabs(&[Source, EffectControls, AudioClipMixer, Metadata, LumetriScopes, Text], 0),
                 hsplit(Ratio(0.6), tabs(&[Program], 0), tabs(&[LumetriColor, EssentialGraphics, EssentialSound, TextToSpeech, Properties, AudioTrackMixer], 0)),
             ),
-            hsplit(Ratio(0.26), tabs(&[Project, MediaBrowser, Libraries, Info, Effects, Markers, History], 0), bottom_editing()),
+            hsplit(Ratio(0.26), tabs(&[Project, NodeLibrary, MediaBrowser, Libraries, Info, Effects, Markers, History], 0), bottom_editing()),
         ),
         // Editing (default), Learning, Review — Premiere 26 factory layout:
         // top: Source group | Program | Properties; bottom: Project group | Tools | Timeline | Meters.
@@ -528,7 +531,7 @@ fn workspace_root(name: &str) -> Node<PanelKind> {
                 hsplit(Ratio(0.5), tabs(&[Source, EffectControls, NodeGraph, AudioClipMixer, Metadata], 0), tabs(&[Program], 0)),
                 tabs(&[Properties, EssentialGraphics, Text], 0),
             ),
-            hsplit(Ratio(0.29), tabs(&[Project, MediaBrowser, Libraries, Info, Effects, Markers, History], 0), bottom_editing()),
+            hsplit(Ratio(0.29), tabs(&[Project, NodeLibrary, MediaBrowser, Libraries, Info, Effects, Markers, History], 0), bottom_editing()),
         ),
     }
 }
