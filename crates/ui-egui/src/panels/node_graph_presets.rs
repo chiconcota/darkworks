@@ -3,10 +3,10 @@
 use std::path::{Path, PathBuf};
 
 use darkworks_node_graph::{
-    BuiltinPresetKind, NodeGraphDoc, NodeGraphPreset, NodeGraphPresetDoc, chain_node_graphs,
-    doc_from_snarl, ensure_preset_extension, sanitize_preset_filename, snarl_from_doc,
+    NodeGraphDoc, NodeGraphPresetDoc, chain_node_graphs, doc_from_snarl, ensure_preset_extension,
+    sanitize_preset_filename, snarl_from_doc,
 };
-use egui::{Color32, RichText, Ui, vec2};
+use egui::{RichText, Ui, vec2};
 
 use super::node_graph::{self, NodeGraphState};
 use crate::FilmcraftApp;
@@ -95,9 +95,92 @@ pub fn refresh_user_presets(app: &FilmcraftApp, ui_state: &mut PresetUiState) {
         .sort_by(|a, b| a.doc.category.cmp(&b.doc.category).then_with(|| a.doc.name.cmp(&b.doc.name)));
 }
 
-fn ensure_presets_loaded(app: &FilmcraftApp, state: &mut NodeGraphState) {
-    if !state.preset_ui.presets_loaded {
-        refresh_user_presets(app, &mut state.preset_ui);
+/// Xóa một User Preset khỏi thư mục dùng chung dựa theo catalog ID (`"user:<filename>"`).
+pub fn delete_user_preset_by_id(
+    app: &mut FilmcraftApp,
+    ctx: &egui::Context,
+    preset_id: &str,
+) -> Result<String, String> {
+    let Some(fname) = preset_id.strip_prefix("user:") else {
+        return Err("Chỉ có thể xóa Preset do người dùng lưu".to_string());
+    };
+    if fname.is_empty() || fname.contains('/') || fname.contains('\\') || fname.contains("..") {
+        return Err("Tên file Preset không hợp lệ".to_string());
+    }
+    let Some(dir) = user_presets_dir(app) else {
+        return Err("Không xác định được thư mục User Presets".to_string());
+    };
+    let path = dir.join(fname);
+    std::fs::remove_file(&path).map_err(|e| format!("Không thể xóa Preset: {e}"))?;
+    node_graph::with_state(ctx, |ng| {
+        refresh_user_presets(app, &mut ng.preset_ui);
+        ng.status_message = format!("🗑 Đã xóa Preset: {fname}");
+    });
+    Ok(fname.to_string())
+}
+
+/// Menu gọn quản lý file Preset (`Save`, `Export`, `Import`, mở thư mục & quét lại),
+/// thay cho menu danh sách `Load Preset` vốn đã chuyển sang `Nodes & Presets` / `Gallery`.
+pub fn render_preset_actions_menu(app: &mut FilmcraftApp, ui: &mut Ui, state: &mut NodeGraphState) {
+    let mut reveal_dir: Option<PathBuf> = None;
+    let mut should_import = false;
+    let mut should_save = false;
+    let mut should_export = false;
+
+    ui.menu_button("💾 Preset", |ui| {
+        if ui.button("💾 Lưu vào Thư viện / Xuất file…").clicked() {
+            should_save = true;
+            ui.close();
+        }
+        if ui.button("📤 Export ra file .preset.json…").clicked() {
+            should_export = true;
+            ui.close();
+        }
+        if ui.button("📥 Import từ file .preset.json…").clicked() {
+            should_import = true;
+            ui.close();
+        }
+        ui.separator();
+        if ui.button("📂 Mở thư mục User Presets").clicked()
+            && let Some(dir) = user_presets_dir(app)
+        {
+            let _ = std::fs::create_dir_all(&dir);
+            reveal_dir = Some(dir);
+            ui.close();
+        }
+        if ui.button("🔄 Quét lại thư mục Presets").clicked() {
+            refresh_user_presets(app, &mut state.preset_ui);
+            state.status_message = format!("🔄 Đã quét lại {} User Presets", state.preset_ui.user_presets.len());
+            ui.close();
+        }
+    });
+
+    if should_save {
+        open_save_preset_dialog(state);
+    }
+    if should_export {
+        let default_name = state
+            .groups
+            .first()
+            .map(|g| g.title.trim().to_string())
+            .filter(|s| !s.is_empty())
+            .unwrap_or_else(|| "Darkworks Exported Preset".to_string());
+        trigger_export_preset_dialog(
+            app,
+            ui.ctx(),
+            state,
+            &default_name,
+            "Custom",
+            "Exported from Darkworks Node Graph",
+        );
+    }
+    if should_import {
+        trigger_import_preset_dialog(app, ui.ctx());
+    }
+    if let Some(dir) = reveal_dir
+        && let Err(e) = crate::panels::menu_dialogs::open_path(app, ui.ctx(), &dir.to_string_lossy(), false)
+    {
+        state.status_message = format!("✖ Không mở được thư mục Presets: {e}");
     }
 }
 
@@ -229,119 +312,7 @@ pub fn trigger_import_preset_dialog(app: &mut FilmcraftApp, ctx: &egui::Context)
     );
 }
 
-/// Hiển thị Menu `📂 Load Preset` gồm chế độ Replace/Chain, 5 Built-in Presets và Thư viện User Presets.
-pub fn render_load_preset_menu(app: &mut FilmcraftApp, ui: &mut Ui, state: &mut NodeGraphState) {
-    ensure_presets_loaded(app, state);
-    let mut reveal_dir: Option<PathBuf> = None;
-    let mut delete_path: Option<PathBuf> = None;
-    let mut should_import = false;
-    let mut should_save = false;
 
-    ui.menu_button("📂 Load Preset", |ui| {
-        ui.horizontal(|ui| {
-            ui.label(RichText::new("Chế độ áp:").small().weak());
-            ui.selectable_value(&mut state.preset_ui.apply_mode, PresetApplyMode::Replace, "🔄 Thay thế")
-                .on_hover_text("Thay toàn bộ đồ thị bằng Preset (tách về chế độ Nháp)");
-            ui.selectable_value(&mut state.preset_ui.apply_mode, PresetApplyMode::Chain, "➕ Nối tiếp (Chain)")
-                .on_hover_text("Nối tiếp Preset vào trước Final Output của đồ thị đang mở");
-        });
-        ui.separator();
-
-        ui.label(RichText::new("--- PRESET MẪU (BUILT-IN) ---").weak().small());
-        const PRESETS: &[(&str, BuiltinPresetKind, &str)] = &[
-            ("1. 📰 News Ticker Banner", BuiltinPresetKind::NewsTickerBanner, "News Ticker Banner"),
-            ("2. 🌊 Audio Waveform Line (60 FPS)", BuiltinPresetKind::ContinuousAudioWaveform, "Continuous Audio Waveform Line"),
-            ("3. 🎯 Spotlight Invert", BuiltinPresetKind::SpotlightInvert, "Spotlight Invert"),
-            ("4. ⚡ Audio Beat Invert Flash", BuiltinPresetKind::AudioBeatFlash, "Audio Beat Invert Flash"),
-            ("5. ✨ Cinematic Soft Glow", BuiltinPresetKind::CinematicSoftGlow, "Cinematic Soft Glow"),
-        ];
-        let mode = state.preset_ui.apply_mode;
-        for &(btn_text, kind, label) in PRESETS {
-            if ui.button(btn_text).clicked() {
-                let doc = NodeGraphPreset::builtin_doc(kind);
-                apply_graph_doc(state, &doc, label, mode);
-                ui.close();
-            }
-        }
-
-        ui.separator();
-        ui.horizontal(|ui| {
-            ui.label(RichText::new("--- THƯ VIỆN CỦA BẠN (DÙNG MỌI PROJECT) ---").weak().small());
-            if ui.small_button("🔄").on_hover_text("Quét lại thư mục User Presets").clicked() {
-                refresh_user_presets(app, &mut state.preset_ui);
-            }
-        });
-
-        if state.preset_ui.user_presets.is_empty() {
-            ui.label(RichText::new("  (Chưa có Preset lưu sẵn — bấm '💾 Save Preset' để lưu)").weak().small());
-        } else {
-            let entries = state.preset_ui.user_presets.clone();
-            egui::ScrollArea::vertical().max_height(200.0).show(ui, |ui| {
-                for entry in &entries {
-                    ui.horizontal(|ui| {
-                        let label = format!("[{}] {}", entry.doc.category, entry.doc.name);
-                        let tip = if entry.doc.description.is_empty() {
-                            format!("File: {}", entry.path.display())
-                        } else {
-                            format!("{}\nFile: {}", entry.doc.description, entry.path.display())
-                        };
-                        if ui.button(label).on_hover_text(tip).clicked() {
-                            apply_graph_doc(state, &entry.doc.graph, &entry.doc.name, mode);
-                            ui.close();
-                        }
-                        if ui
-                            .small_button(RichText::new("🗑").color(Color32::from_rgb(255, 110, 110)))
-                            .on_hover_text("Xóa Preset này khỏi thư viện")
-                            .clicked()
-                        {
-                            delete_path = Some(entry.path.clone());
-                        }
-                    });
-                }
-            });
-        }
-
-        ui.separator();
-        if ui.button("💾 Lưu vào Thư viện / Xuất file…").clicked() {
-            should_save = true;
-            ui.close();
-        }
-        if ui.button("📥 Import từ file .preset.json…").clicked() {
-            should_import = true;
-            ui.close();
-        }
-        if ui.button("📂 Mở thư mục User Presets").clicked()
-            && let Some(dir) = user_presets_dir(app)
-        {
-            let _ = std::fs::create_dir_all(&dir);
-            reveal_dir = Some(dir);
-            ui.close();
-        }
-    });
-
-    if let Some(path) = delete_path {
-        match std::fs::remove_file(&path) {
-            Ok(()) => {
-                state.status_message = format!("🗑 Đã xóa Preset: {}", path.display());
-                refresh_user_presets(app, &mut state.preset_ui);
-            }
-            Err(e) => {
-                state.status_message = format!("✖ Không thể xóa Preset: {e}");
-            }
-        }
-    }
-    if should_save {
-        open_save_preset_dialog(state);
-    }
-    if should_import {
-        trigger_import_preset_dialog(app, ui.ctx());
-    }
-    if let Some(dir) = reveal_dir
-        && let Err(e) = crate::panels::menu_dialogs::open_path(app, ui.ctx(), &dir.to_string_lossy(), false)
-    {
-        state.status_message = format!("✖ Không mở được thư mục Presets: {e}");
-    }
-}
 
 /// Hiển thị cửa sổ modal Lưu Preset vào Thư viện (dùng chung các Project) hoặc Export ra file rời.
 pub fn show_save_preset_dialog(

@@ -242,9 +242,8 @@ pub fn show(app: &mut FilmcraftApp, ui: &mut Ui, rect: Rect) {
         node_graph_bridge::render_timeline_actions(app, ui, state);
         ui.separator();
 
-        // Menu Thêm Node & Thư viện Preset
+        // Menu Thêm Node, Gallery & Thao tác File Preset
         node_graph_menus::render_add_node_menu(ui, state);
-        node_graph_presets::render_load_preset_menu(app, ui, state);
         if ui
             .button("📚 Gallery")
             .on_hover_text("Mở Preset Library Gallery (hoặc bấm Tab trên Canvas để tìm nhanh)")
@@ -252,6 +251,7 @@ pub fn show(app: &mut FilmcraftApp, ui: &mut Ui, rect: Rect) {
         {
             node_graph_browser::set_gallery_open(ui.ctx(), true);
         }
+        node_graph_presets::render_preset_actions_menu(app, ui, state);
 
         let can_undo = state.history.can_undo();
         let can_redo = state.history.can_redo();
@@ -272,43 +272,6 @@ pub fn show(app: &mut FilmcraftApp, ui: &mut Ui, rect: Rect) {
 
         if ui.button("📑 Quản lý Visual Groups").on_hover_text("Mở hộp thoại tạo, đổi tên và xóa Visual Groups").clicked() {
             state.show_groups_dialog = !state.show_groups_dialog;
-        }
-
-        if ui
-            .button("💾 Save Preset")
-            .on_hover_text("Lưu Preset vào Thư viện dùng chung giữa mọi Project hoặc xuất file .preset.json")
-            .clicked()
-        {
-            node_graph_presets::open_save_preset_dialog(state);
-        }
-
-        if ui
-            .button("💾 Export .preset.json")
-            .on_hover_text("Xuất đồ thị (kèm đầy đủ dây nối, tọa độ và Visual Groups) ra file .preset.json")
-            .clicked()
-        {
-            let default_name = state
-                .groups
-                .first()
-                .map(|g| g.title.clone())
-                .filter(|s| !s.trim().is_empty())
-                .unwrap_or_else(|| "Darkworks Exported Preset".to_string());
-            node_graph_presets::trigger_export_preset_dialog(
-                app,
-                ui.ctx(),
-                state,
-                &default_name,
-                "Custom",
-                "Exported from Darkworks Node Graph",
-            );
-        }
-
-        if ui
-            .button("📥 Import Preset")
-            .on_hover_text("Nạp file .preset.json từ ổ đĩa vào chế độ Nháp")
-            .clicked()
-        {
-            node_graph_presets::trigger_import_preset_dialog(app, ui.ctx());
         }
 
         if ui.button("⚡ Validate DAG").clicked() {

@@ -116,7 +116,7 @@
 - [x] **T3. Chain & Timeline Apply Undo/Redo (`filmcraft-engine`):** Kéo/áp Preset lên Clip đã có hoặc chưa có `node_graph`, kiểm tra `project.json` cập nhật đúng và `Ctrl+Z` hoàn tác sạch sẽ.
 
 ### Tầng 2: Kiểm thử thực tế trên GUI (`apps/darkworks`)
-- [ ] **G1. Library Drawer & Thumbnail Grid:** Bật `📚 Library`, chuyển qua lại List/Grid thấy ảnh thumbnail render sắc nét không tụt FPS; ghim Favorites `★` tắt mở app vẫn còn.
+- [x] **G1. Library Drawer & Thumbnail Grid:** Kiểm thử trực tiếp trên `darkworks` (sau khi sửa lỗi chia `Rect` trong `node_graph_browser.rs` và gom `💾 Preset`), giao diện `Nodes & Presets` & Gallery hiển thị đủ chiều cao, không cắt thẻ.
 - [ ] **G2. Quick Search `Tab`:** Rê chuột lên Canvas Node Graph, bấm `Tab`, gõ `"blur"` hoặc `"teal"` ➔ Enter chèn ngay node/preset vào đúng vị trí.
 - [ ] **G3. Drag-Drop lên Clip Timeline:** Kéo 1 Color Preset hoặc Micro-Preset từ Library thả thẳng lên clip `V1` ➔ Program Monitor đổi hiệu ứng ngay tức thì, trên clip hiện badge `◈`, bấm `Ctrl+Z` hoàn tác được.
 

@@ -3,7 +3,7 @@
 
 use std::collections::HashSet;
 
-use darkworks_node_graph_core::{LibraryCategory, PresetCatalogEntry};
+use darkworks_node_graph_core::{LibraryCategory, PresetCatalogEntry, PresetSource};
 use egui::{Align2, Color32, Rect, RichText, Sense, Ui, pos2, vec2};
 use serde_json::json;
 
@@ -171,6 +171,41 @@ enum CardAction {
     Apply(PresetCatalogEntry, PresetApplyMode, bool),
     ToggleFav(String),
     Drag(PresetCatalogEntry),
+    DeleteUser(String),
+}
+
+fn attach_preset_context_menu(
+    resp: egui::Response,
+    entry: &PresetCatalogEntry,
+    apply_mode: PresetApplyMode,
+    is_fav: bool,
+    action: &mut Option<CardAction>,
+) {
+    resp.context_menu(|ui| {
+        if ui.button("➕ Chain vào Node Graph").clicked() {
+            *action = Some(CardAction::Apply(entry.clone(), PresetApplyMode::Chain, false));
+            ui.close();
+        }
+        if ui.button("🔄 Replace trong Node Graph").clicked() {
+            *action = Some(CardAction::Apply(entry.clone(), PresetApplyMode::Replace, false));
+            ui.close();
+        }
+        if ui.button("🎬 Áp lên Clip đang chọn").clicked() {
+            *action = Some(CardAction::Apply(entry.clone(), apply_mode, true));
+            ui.close();
+        }
+        if ui.button(if is_fav { "☆ Bỏ Yêu thích" } else { "★ Thêm Yêu thích" }).clicked() {
+            *action = Some(CardAction::ToggleFav(entry.id.clone()));
+            ui.close();
+        }
+        if entry.source == PresetSource::User {
+            ui.separator();
+            if ui.button(RichText::new("🗑 Xóa khỏi thư viện").color(Color32::from_rgb(255, 110, 110))).clicked() {
+                *action = Some(CardAction::DeleteUser(entry.id.clone()));
+                ui.close();
+            }
+        }
+    });
 }
 
 fn render_compact_list(
@@ -206,14 +241,19 @@ fn render_compact_list(
                 draw_thumb_box(app, ui, thumb_r, entry, renders_this_frame);
 
                 let text_x = thumb_r.max.x + 8.0;
-                ui.painter().text(
+                let text_clip = Rect::from_min_max(
+                    pos2(text_x, r.min.y),
+                    pos2((r.max.x - 28.0).max(text_x), r.max.y),
+                );
+                let text_painter = ui.painter().with_clip_rect(text_clip);
+                text_painter.text(
                     pos2(text_x, r.min.y + 15.0),
                     Align2::LEFT_CENTER,
                     &entry.name,
                     egui::FontId::proportional(11.5),
                     Color32::from_rgb(241, 245, 249),
                 );
-                ui.painter().text(
+                text_painter.text(
                     pos2(text_x, r.min.y + 32.0),
                     Align2::LEFT_CENTER,
                     &entry.category,
@@ -241,25 +281,7 @@ fn render_compact_list(
                     action = Some(CardAction::Apply(entry.clone(), apply_mode, false));
                 }
                 let tip = format!("{}\n\nDouble-click: Nạp Node Graph | Kéo thả: Thả lên Clip Timeline", entry.description);
-                let resp = resp.on_hover_text(tip);
-                resp.context_menu(|ui| {
-                    if ui.button("➕ Chain vào Node Graph").clicked() {
-                        action = Some(CardAction::Apply(entry.clone(), PresetApplyMode::Chain, false));
-                        ui.close();
-                    }
-                    if ui.button("🔄 Replace trong Node Graph").clicked() {
-                        action = Some(CardAction::Apply(entry.clone(), PresetApplyMode::Replace, false));
-                        ui.close();
-                    }
-                    if ui.button("🎬 Áp lên Clip đang chọn").clicked() {
-                        action = Some(CardAction::Apply(entry.clone(), apply_mode, true));
-                        ui.close();
-                    }
-                    if ui.button(if is_fav { "☆ Bỏ Yêu thích" } else { "★ Thêm Yêu thích" }).clicked() {
-                        action = Some(CardAction::ToggleFav(entry.id.clone()));
-                        ui.close();
-                    }
-                });
+                attach_preset_context_menu(resp.on_hover_text(tip), entry, apply_mode, is_fav, &mut action);
                 ui.add_space(4.0);
             }
         });
@@ -275,102 +297,129 @@ fn render_virtual_grid(
     renders_this_frame: &mut usize,
 ) -> Option<CardAction> {
     let mut action: Option<CardAction> = None;
-    let gap = 10.0;
-    let (cw, ch) = st.grid_size.card_dims();
-    let avail_w = ui.available_width().max(cw + gap);
-    let cols = (((avail_w - gap) / (cw + gap)).floor() as usize).max(2);
+    let gap = 8.0;
+    let (base_cw, base_ch) = st.grid_size.card_dims();
+    // Chừa khoảng trống nhỏ bên phải cho thanh cuộn dọc để thẻ không bị cắt mép.
+    let avail_w = (ui.available_width() - 12.0).max(120.0);
+    let (cols, cw, ch) = if avail_w >= 2.0 * base_cw + gap {
+        let cols = (((avail_w + gap) / (base_cw + gap)).floor() as usize).max(2);
+        (cols, base_cw, base_ch)
+    } else if avail_w >= 290.0 {
+        let cw = ((avail_w - gap) * 0.5).floor();
+        let ch = (cw * (9.0 / 16.0) + 42.0).round();
+        (2, cw, ch)
+    } else {
+        let cw = avail_w.min(base_cw).max(120.0);
+        let ch = (cw * (9.0 / 16.0) + 42.0).round();
+        (1, cw, ch)
+    };
     let rows = filtered.len().div_ceil(cols);
-    let thumb_h = (ch - 44.0).max(60.0);
+    let thumb_h = (ch - 44.0).max(56.0);
 
-    egui::ScrollArea::vertical()
-        .id_salt(salt)
-        .auto_shrink([false, false])
-        .show_rows(ui, ch + gap, rows, |ui, row_range| {
-            for r_idx in row_range {
-                ui.horizontal(|ui| {
-                    for c_idx in 0..cols {
-                        let idx = r_idx * cols + c_idx;
-                        let Some(entry) = filtered.get(idx) else {
-                            break;
-                        };
-                        let (card_r, resp) = ui.allocate_exact_size(vec2(cw, ch), Sense::click_and_drag());
-                        let bg = if resp.hovered() {
-                            Color32::from_rgb(28, 39, 58)
-                        } else {
-                            Color32::from_rgb(23, 28, 38)
-                        };
-                        ui.painter().rect_filled(card_r, 7.0, bg);
-                        ui.painter().rect_stroke(
-                            card_r,
-                            7.0,
-                            egui::Stroke::new(
-                                if resp.hovered() { 1.6 } else { 1.0 },
-                                if resp.hovered() { Color32::from_rgb(0, 210, 255) } else { Color32::from_rgb(42, 50, 68) },
-                            ),
-                            egui::StrokeKind::Inside,
-                        );
-                        let pic = Rect::from_min_size(card_r.min + vec2(6.0, 6.0), vec2(cw - 12.0, thumb_h));
-                        draw_thumb_box(app, ui, pic, entry, renders_this_frame);
+    ui.scope(|ui| {
+        ui.spacing_mut().item_spacing = vec2(gap, gap);
+        egui::ScrollArea::vertical()
+            .id_salt(salt)
+            .auto_shrink([false, false])
+            .show_rows(ui, ch, rows, |ui, row_range| {
+                for r_idx in row_range {
+                    ui.horizontal(|ui| {
+                        for c_idx in 0..cols {
+                            let idx = r_idx * cols + c_idx;
+                            let Some(entry) = filtered.get(idx) else {
+                                break;
+                            };
+                            let (card_r, resp) =
+                                ui.allocate_exact_size(vec2(cw, ch), Sense::click_and_drag());
+                            let bg = if resp.hovered() { Color32::from_rgb(28, 39, 58) } else { Color32::from_rgb(23, 28, 38) };
+                            ui.painter().rect_filled(card_r, 7.0, bg);
+                            ui.painter().rect_stroke(
+                                card_r,
+                                7.0,
+                                egui::Stroke::new(
+                                    if resp.hovered() { 1.6 } else { 1.0 },
+                                    if resp.hovered() { Color32::from_rgb(0, 210, 255) } else { Color32::from_rgb(42, 50, 68) },
+                                ),
+                                egui::StrokeKind::Inside,
+                            );
+                            let pic = Rect::from_min_size(card_r.min + vec2(6.0, 6.0), vec2(cw - 12.0, thumb_h));
+                            draw_thumb_box(app, ui, pic, entry, renders_this_frame);
 
-                        let is_fav = st.favorites.contains(&entry.id);
-                        let star_r = Rect::from_center_size(pos2(pic.max.x - 13.0, pic.min.y + 13.0), vec2(20.0, 20.0));
-                        ui.painter().rect_filled(star_r, 10.0, Color32::from_black_alpha(180));
-                        let star_resp = ui.interact(star_r, egui::Id::unique((salt, "fav", &entry.id)), Sense::click());
-                        ui.painter().text(
-                            star_r.center(),
-                            Align2::CENTER_CENTER,
-                            if is_fav { "★" } else { "☆" },
-                            egui::FontId::proportional(12.0),
-                            if is_fav { Color32::from_rgb(245, 158, 11) } else { Color32::from_rgb(203, 213, 225) },
-                        );
-                        if star_resp.clicked() {
-                            action = Some(CardAction::ToggleFav(entry.id.clone()));
+                            let is_fav = st.favorites.contains(&entry.id);
+                            let star_r = Rect::from_center_size(pos2(pic.max.x - 13.0, pic.min.y + 13.0), vec2(20.0, 20.0));
+                            ui.painter().rect_filled(star_r, 10.0, Color32::from_black_alpha(180));
+                            let star_resp = ui.interact(star_r, egui::Id::unique((salt, "fav", &entry.id)), Sense::click());
+                            ui.painter().text(
+                                star_r.center(),
+                                Align2::CENTER_CENTER,
+                                if is_fav { "★" } else { "☆" },
+                                egui::FontId::proportional(12.0),
+                                if is_fav { Color32::from_rgb(245, 158, 11) } else { Color32::from_rgb(203, 213, 225) },
+                            );
+                            if star_resp.clicked() {
+                                action = Some(CardAction::ToggleFav(entry.id.clone()));
+                            }
+
+                            let text_clip = Rect::from_min_max(pos2(card_r.min.x + 6.0, pic.max.y), pos2(card_r.max.x - 6.0, card_r.max.y));
+                            let text_painter = ui.painter().with_clip_rect(text_clip);
+                            text_painter.text(pos2(card_r.min.x + 8.0, pic.max.y + 13.0), Align2::LEFT_CENTER, &entry.name, egui::FontId::proportional(11.5), Color32::from_rgb(248, 250, 252));
+                            text_painter.text(pos2(card_r.min.x + 8.0, pic.max.y + 29.0), Align2::LEFT_CENTER, &entry.category, egui::FontId::proportional(10.0), Color32::from_rgb(148, 163, 184));
+
+                            if resp.drag_started_by(egui::PointerButton::Primary) {
+                                action = Some(CardAction::Drag(entry.clone()));
+                            } else if resp.double_clicked() {
+                                action = Some(CardAction::Apply(entry.clone(), st.apply_mode, false));
+                            }
+                            let tip = format!("{}\n\nDouble-click: Áp vào Node Graph | Kéo thả: Thả lên Clip Timeline", entry.description);
+                            attach_preset_context_menu(resp.on_hover_text(tip), entry, st.apply_mode, is_fav, &mut action);
                         }
-
-                        ui.painter().text(
-                            pos2(card_r.min.x + 8.0, pic.max.y + 13.0),
-                            Align2::LEFT_CENTER,
-                            &entry.name,
-                            egui::FontId::proportional(11.5),
-                            Color32::from_rgb(248, 250, 252),
-                        );
-                        ui.painter().text(
-                            pos2(card_r.min.x + 8.0, pic.max.y + 29.0),
-                            Align2::LEFT_CENTER,
-                            &entry.category,
-                            egui::FontId::proportional(10.0),
-                            Color32::from_rgb(148, 163, 184),
-                        );
-
-                        if resp.drag_started_by(egui::PointerButton::Primary) {
-                            action = Some(CardAction::Drag(entry.clone()));
-                        } else if resp.double_clicked() {
-                            action = Some(CardAction::Apply(entry.clone(), st.apply_mode, false));
-                        }
-                        let resp = resp.on_hover_text(format!(
-                            "{}\n\nDouble-click: Áp vào Node Graph | Kéo thả: Thả lên Clip Timeline",
-                            entry.description
-                        ));
-                        resp.context_menu(|ui| {
-                            if ui.button("➕ Chain vào Node Graph").clicked() {
-                                action = Some(CardAction::Apply(entry.clone(), PresetApplyMode::Chain, false));
-                                ui.close();
-                            }
-                            if ui.button("🔄 Replace trong Node Graph").clicked() {
-                                action = Some(CardAction::Apply(entry.clone(), PresetApplyMode::Replace, false));
-                                ui.close();
-                            }
-                            if ui.button("🎬 Áp lên Clip đang chọn").clicked() {
-                                action = Some(CardAction::Apply(entry.clone(), st.apply_mode, true));
-                                ui.close();
-                            }
-                        });
-                    }
-                });
-                ui.add_space(gap - 4.0);
-            }
-        });
+                    });
+                }
+            });
+    });
     action
+}
+
+struct SplitBrowserPane<'a> {
+    body_rect: Rect,
+    sidebar_w: f32,
+    cats_salt: &'a str,
+    grid_salt: &'a str,
+}
+
+fn render_sidebar_and_grid(
+    app: &mut FilmcraftApp,
+    ui: &mut Ui,
+    pane: SplitBrowserPane<'_>,
+    all: &[PresetCatalogEntry],
+    filtered: &[PresetCatalogEntry],
+    st: &mut NodeBrowserState,
+    renders_this_frame: &mut usize,
+) -> Option<CardAction> {
+    let SplitBrowserPane { body_rect, sidebar_w, cats_salt, grid_salt } = pane;
+    if body_rect.height() <= 8.0 || body_rect.width() <= 8.0 {
+        return None;
+    }
+    let clamped_sidebar_w = sidebar_w.min((body_rect.width() * 0.42).max(110.0));
+    let left_rect = Rect::from_min_max(body_rect.min, pos2((body_rect.min.x + clamped_sidebar_w).min(body_rect.max.x), body_rect.max.y));
+    let sep_x = (left_rect.max.x + 4.0).min(body_rect.max.x);
+    ui.painter().line_segment([pos2(sep_x, body_rect.min.y), pos2(sep_x, body_rect.max.y)], ui.visuals().widgets.noninteractive.bg_stroke);
+    let right_rect = Rect::from_min_max(pos2((sep_x + 5.0).min(body_rect.max.x), body_rect.min.y), body_rect.max);
+
+    let mut left_ui = ui.new_child(egui::UiBuilder::new().max_rect(left_rect).id_salt((cats_salt, "pane")));
+    left_ui.set_clip_rect(left_rect);
+    egui::ScrollArea::vertical().id_salt(cats_salt).auto_shrink([false, false]).show(&mut left_ui, |ui| {
+        for &cat in &LibraryCategory::SIDEBAR {
+            let cnt = all.iter().filter(|e| e.matches_category(cat, st.favorites.contains(&e.id))).count();
+            if ui.selectable_label(st.category == cat, format!("{} ({cnt})", cat.label())).clicked() {
+                st.category = cat;
+            }
+        }
+    });
+
+    let mut right_ui = ui.new_child(egui::UiBuilder::new().max_rect(right_rect).id_salt((grid_salt, "pane")));
+    right_ui.set_clip_rect(right_rect);
+    render_virtual_grid(app, &mut right_ui, grid_salt, filtered, st, renders_this_frame)
 }
 
 fn handle_card_action(
@@ -396,6 +445,17 @@ fn handle_card_action(
                 st.gallery_open = false;
             }
         }
+        CardAction::DeleteUser(id) => match node_graph_presets::delete_user_preset_by_id(app, ui.ctx(), &id) {
+            Ok(fname) => {
+                st.favorites.remove(&id);
+                st.recent.retain(|r| r != &id);
+                save_library_prefs(app, &st.favorites, &st.recent);
+                app.ui.status = format!("🗑 Đã xóa User Preset: {fname}");
+            }
+            Err(e) => {
+                app.ui.status = format!("✖ {e}");
+            }
+        },
     }
 }
 
@@ -436,9 +496,8 @@ pub fn show_panel(app: &mut FilmcraftApp, ui: &mut Ui, rect: Rect) {
     let wide = rect.width() >= 480.0;
     let filtered = filter_entries(&all, &st);
     let mut renders_this_frame = 0usize;
-    let mut pending_action: Option<CardAction> = None;
 
-    if !wide {
+    let pending_action = if !wide {
         ui.horizontal_wrapped(|ui| {
             for cat in [
                 LibraryCategory::All,
@@ -456,38 +515,17 @@ pub fn show_panel(app: &mut FilmcraftApp, ui: &mut Ui, rect: Rect) {
             }
         });
         ui.separator();
-        pending_action = render_compact_list(app, ui, &filtered, &st.favorites, st.apply_mode, &mut renders_this_frame);
+        render_compact_list(app, ui, &filtered, &st.favorites, st.apply_mode, &mut renders_this_frame)
     } else {
         ui.separator();
-        ui.horizontal(|ui| {
-            ui.vertical(|ui| {
-                ui.set_width(175.0);
-                egui::ScrollArea::vertical().id_salt("dw-panel-cats").show(ui, |ui| {
-                    for &cat in &LibraryCategory::SIDEBAR {
-                        let cnt = all
-                            .iter()
-                            .filter(|e| e.matches_category(cat, st.favorites.contains(&e.id)))
-                            .count();
-                        let label = format!("{} ({cnt})", cat.label());
-                        if ui.selectable_label(st.category == cat, label).clicked() {
-                            st.category = cat;
-                        }
-                    }
-                });
-            });
-            ui.separator();
-            ui.vertical(|ui| {
-                pending_action = render_virtual_grid(
-                    app,
-                    ui,
-                    "dw-panel-grid",
-                    &filtered,
-                    &st,
-                    &mut renders_this_frame,
-                );
-            });
-        });
-    }
+        let pane = SplitBrowserPane {
+            body_rect: ui.available_rect_before_wrap(),
+            sidebar_w: 168.0,
+            cats_salt: "dw-panel-cats",
+            grid_salt: "dw-panel-grid",
+        };
+        render_sidebar_and_grid(app, ui, pane, &all, &filtered, &mut st, &mut renders_this_frame)
+    };
 
     if let Some(act) = pending_action {
         handle_card_action(app, ui, &mut st, act, false);
@@ -515,10 +553,12 @@ pub fn show_gallery_modal(app: &mut FilmcraftApp, ctx: &egui::Context) {
     }
 
     let screen = ctx.content_rect();
-    let modal_size = vec2((screen.width() * 0.84).clamp(680.0, 1580.0), (screen.height() * 0.84).clamp(480.0, 920.0));
+    let modal_size = vec2(
+        (screen.width() * 0.84).min(1580.0).min((screen.width() - 24.0).max(280.0)),
+        (screen.height() * 0.84).min(920.0).min((screen.height() - 24.0).max(240.0)),
+    );
     let filtered = filter_entries(&all, &st);
     let mut renders_this_frame = 0usize;
-    let mut pending_action: Option<CardAction> = None;
 
     egui::Area::new(egui::Id::unique("darkworks-preset-gallery-backdrop"))
         .order(egui::Order::Middle)
@@ -567,37 +607,23 @@ pub fn show_gallery_modal(app: &mut FilmcraftApp, ctx: &egui::Context) {
                     });
                     ui.separator();
 
-                    let body_h = (modal_size.y - 82.0).max(200.0);
-                    ui.horizontal(|ui| {
-                        ui.set_min_height(body_h);
-                        ui.vertical(|ui| {
-                            ui.set_width(210.0);
-                            egui::ScrollArea::vertical().id_salt("dw-gallery-cats").max_height(body_h).show(ui, |ui| {
-                                for &cat in &LibraryCategory::SIDEBAR {
-                                    let cnt = all
-                                        .iter()
-                                        .filter(|e| e.matches_category(cat, st.favorites.contains(&e.id)))
-                                        .count();
-                                    let label = format!("{} ({cnt})", cat.label());
-                                    if ui.selectable_label(st.category == cat, label).clicked() {
-                                        st.category = cat;
-                                    }
-                                }
-                            });
-                        });
-                        ui.separator();
-                        ui.vertical(|ui| {
-                            ui.set_min_height(body_h);
-                            pending_action = render_virtual_grid(
-                                app,
-                                ui,
-                                "dw-gallery-grid",
-                                &filtered,
-                                &st,
-                                &mut renders_this_frame,
-                            );
-                        });
-                    });
+                    let body_h = (modal_size.y - 84.0).max(200.0);
+                    let (body_rect, _) = ui.allocate_exact_size(vec2(ui.available_width().max(200.0), body_h), Sense::hover());
+                    let pane = SplitBrowserPane {
+                        body_rect,
+                        sidebar_w: 205.0,
+                        cats_salt: "dw-gallery-cats",
+                        grid_salt: "dw-gallery-grid",
+                    };
+                    let pending_action = render_sidebar_and_grid(
+                        app,
+                        ui,
+                        pane,
+                        &all,
+                        &filtered,
+                        &mut st,
+                        &mut renders_this_frame,
+                    );
 
                     ui.separator();
                     ui.label(
