@@ -1,6 +1,7 @@
 # KẾ HOẠCH TRIỂN KHAI & QUẢN LÝ: NODE & PRESET LIBRARY BROWSER (preset-library-browser.md)
-@project: DARKWORKS | @module: Node & Preset Library Browser (`Task 3.9` — Phase 3) | @status: 🟡 SẴN SÀNG TRIỂN KHAI
+@project: DARKWORKS | @module: Node & Preset Library Browser (`Task 3.9` — Phase 3) | @status: 🟢 ĐÃ NGHIỆM THU CORE & UI BROWSER (`G1`–`G3` PASS)
 @parent_task: `Task 3.9` trong [master-plan-a-z.md](file:///mnt/Data/darkworks/.darkworks-ai/1-overview/project-managers/master-plan-a-z.md#L113-L115) & [decision-log.md (#38, #39)](file:///mnt/Data/darkworks/.darkworks-ai/2-memory/decision-log.md#L350-L362)
+@migration_matrix: [filmcraft-effect-migration.md](file:///mnt/Data/darkworks/.darkworks-ai/1-overview/project-managers/filmcraft-effect-migration.md)
 
 > **Mục tiêu:** Thay thế menu thả xuống `📂 Load Preset` chật hẹp hiện tại bằng hệ thống **Node & Preset Library Browser** trực quan (Tìm kiếm real-time, Lọc Category, Favorites, Thumbnail preview thống nhất render qua Node Graph, Quick Search `Tab` trên Canvas, và Kéo-Thả thẳng vào Node Graph / Clip Timeline); đồng thời **chuyển đổi `lumetri_presets` & các hiệu ứng phổ biến từ FilmCraft sang kho `.preset.json` chuẩn `DarkNode`** để chuẩn bị ẩn bảng `Effects` / `Effect Controls` cũ ở Phase 4.
 
@@ -117,8 +118,8 @@
 
 ### Tầng 2: Kiểm thử thực tế trên GUI (`apps/darkworks`)
 - [x] **G1. Library Drawer & Thumbnail Grid:** Kiểm thử trực tiếp trên `darkworks` (sau khi sửa lỗi chia `Rect` trong `node_graph_browser.rs` và gom `💾 Preset`), giao diện `Nodes & Presets` & Gallery hiển thị đủ chiều cao, không cắt thẻ.
-- [ ] **G2. Quick Search `Tab`:** Rê chuột lên Canvas Node Graph, bấm `Tab`, gõ `"blur"` hoặc `"teal"` ➔ Enter chèn ngay node/preset vào đúng vị trí.
-- [ ] **G3. Drag-Drop lên Clip Timeline:** Kéo 1 Color Preset hoặc Micro-Preset từ Library thả thẳng lên clip `V1` ➔ Program Monitor đổi hiệu ứng ngay tức thì, trên clip hiện badge `◈`, bấm `Ctrl+Z` hoàn tác được.
+- [x] **G2. Quick Search `Tab`:** Rê chuột lên Canvas Node Graph, bấm `Tab`, gõ `"blur"` hoặc `"teal"` ➔ Enter chèn ngay node/preset vào đúng vị trí.
+- [x] **G3. Drag-Drop lên Clip Timeline:** Kéo 1 Color Preset hoặc Micro-Preset từ Library thả thẳng lên clip `V1` ➔ Program Monitor đổi hiệu ứng ngay tức thì, trên clip hiện badge `◈`, bấm `Ctrl+Z` hoàn tác được.
 
 ### Kiểm toán bắt buộc trước khi kết thúc từng Đợt
 ```bash
