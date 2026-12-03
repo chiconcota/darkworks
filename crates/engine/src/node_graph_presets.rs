@@ -1,6 +1,8 @@
 //! Lệnh Engine áp dụng (Replace/Chain) Node Graph Preset lên Clip trên Timeline với Undo/Redo.
 
-use darkworks_node_graph_core::{DagEvaluator, NodeGraphDoc, chain_node_graphs};
+use darkworks_node_graph_core::{
+    DagEvaluator, NodeGraphDoc, chain_node_graphs_with_label, ensure_preset_visual_group,
+};
 use filmcraft_project::ClipId;
 use serde_json::{Value, json};
 
@@ -44,9 +46,9 @@ fn apply_preset_to_clip(s: &mut Session, p: &Value) -> Result<Value> {
                 if targets.contains(&it.id) {
                     let next_doc = match (chain, it.node_graph.as_deref()) {
                         (true, Some(existing)) if !existing.is_empty() => {
-                            chain_node_graphs(existing, &doc)
+                            chain_node_graphs_with_label(existing, &doc, Some(&name))
                         }
-                        _ => doc.clone(),
+                        _ => ensure_preset_visual_group(&doc, &name, 0),
                     };
                     it.node_graph = Some(Box::new(next_doc));
                     count += 1;
@@ -93,7 +95,11 @@ mod tests {
         let clip_id = seq.video_tracks[0].items[0].id;
 
         let color_doc = color_grade_presets().into_iter().next().expect("color preset").doc;
-        let blur_doc = micro_fx_presets().into_iter().next().expect("blur preset").doc;
+        let blur_doc = micro_fx_presets()
+            .into_iter()
+            .find(|p| p.id == "fx.gaussian_blur")
+            .expect("blur preset")
+            .doc;
 
         // 1. Áp preset đầu tiên
         s.execute(

@@ -148,19 +148,42 @@ impl VisualGroup {
             }
         }
 
-        if count > 0 && bb.is_finite() {
-            // Mở rộng lề 35px thẩm mỹ và chừa 30px cho Header bar phía trên
-            let min_x = bb.min.x - 35.0;
-            let min_y = bb.min.y - 40.0;
-            let max_x = (bb.max.x + 35.0).max(min_x + 220.0);
-            let max_y = (bb.max.y + 35.0).max(min_y + 140.0);
-
-            self.min = [min_x, min_y];
-            self.max = [max_x, max_y];
-            true
+        if count > 0 {
+            self.apply_bounding_box(bb)
         } else {
             false
         }
+    }
+
+    /// Căn chỉnh kích thước group bao khít đúng tập hợp `node_rects` cho trước (không lọc theo khung cũ).
+    pub fn fit_exact_rects(&mut self, node_rects: impl IntoIterator<Item = Rect>) -> bool {
+        let mut bb = Rect::NOTHING;
+        let mut count = 0;
+        for r in node_rects {
+            bb.extend_with(r.min);
+            bb.extend_with(r.max);
+            count += 1;
+        }
+        if count > 0 {
+            self.apply_bounding_box(bb)
+        } else {
+            false
+        }
+    }
+
+    fn apply_bounding_box(&mut self, bb: Rect) -> bool {
+        if !bb.is_finite() {
+            return false;
+        }
+        // Mở rộng lề 35px thẩm mỹ và chừa 45px cho Header bar phía trên
+        let min_x = bb.min.x - 35.0;
+        let min_y = bb.min.y - 45.0;
+        let max_x = (bb.max.x + 35.0).max(min_x + 240.0);
+        let max_y = (bb.max.y + 35.0).max(min_y + 140.0);
+
+        self.min = [min_x, min_y];
+        self.max = [max_x, max_y];
+        true
     }
 
     /// Cập nhật tọa độ khi người dùng kéo di chuyển cả group.

@@ -35,6 +35,7 @@ pub struct DarkworksViewer {
     pub renaming_node: Option<NodeId>,
     pub renaming_buf: String,
     pub node_to_remove: Option<NodeId>,
+    pub node_rects: HashMap<NodeId, Rect>,
 }
 
 impl DarkworksViewer {
@@ -50,6 +51,7 @@ impl DarkworksViewer {
             renaming_node: None,
             renaming_buf: String::new(),
             node_to_remove: None,
+            node_rects: HashMap::new(),
         }
     }
 
@@ -65,6 +67,7 @@ impl DarkworksViewer {
             renaming_node: None,
             renaming_buf: String::new(),
             node_to_remove: None,
+            node_rects: HashMap::new(),
         }
     }
 
@@ -84,6 +87,7 @@ impl DarkworksViewer {
             renaming_node: None,
             renaming_buf: String::new(),
             node_to_remove: None,
+            node_rects: HashMap::new(),
         }
     }
 
@@ -109,6 +113,7 @@ impl DarkworksViewer {
             renaming_node,
             renaming_buf,
             node_to_remove: None,
+            node_rects: HashMap::new(),
         }
     }
 }
@@ -403,6 +408,7 @@ impl SnarlViewer<DarkNode> for DarkworksViewer {
                     }
                 }
             }
+            self.to_global = *to_global;
             self.current_scale = to_global.scaling;
         }
     }
@@ -595,5 +601,18 @@ impl SnarlViewer<DarkNode> for DarkworksViewer {
     ) {
         let node = &mut snarl[node_id];
         crate::node_controls::render_node_body_for(node_id, node, ui);
+    }
+
+    fn final_node_rect(
+        &mut self,
+        node: NodeId,
+        rect: Rect,
+        _ui: &mut Ui,
+        _snarl: &mut Snarl<DarkNode>,
+    ) {
+        // `rect` từ `egui_snarl` đã nằm sẵn trong Graph Space (`snarl_layer_id` đã áp `to_global`)
+        if rect.is_finite() {
+            self.node_rects.insert(node, rect);
+        }
     }
 }

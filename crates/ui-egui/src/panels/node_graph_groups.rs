@@ -1,9 +1,46 @@
 //! Phân hệ xử lý tương tác, bảng màu, phím tắt và hộp thoại cho Visual Groups (ComfyUI Style).
 
-use darkworks_node_graph::VisualGroup;
+use std::collections::HashMap;
+
+use darkworks_node_graph::{DarkNode, VisualGroup};
 use egui::{vec2, Color32, CursorIcon, Pos2, Rect, RichText, Ui, Vec2};
+use egui_snarl::NodeId;
 
 use super::node_graph::NodeGraphState;
+
+/// Yêu cầu tự động căn lại khung Visual Group ngay sau khi `SnarlWidget::show` đo xong kích thước thật.
+#[derive(Debug, Clone)]
+pub enum PendingGroupFit {
+    /// Căn lại toàn bộ group hiện có (loại trừ `Output` nếu không nằm hoàn toàn trong group).
+    AllGroups,
+    /// Căn lại 1 group cụ thể theo chỉ mục.
+    ByGroupIndex(usize),
+}
+
+fn fallback_node_size(node: &DarkNode) -> Vec2 {
+    match node {
+        DarkNode::ColorGrade { .. } | DarkNode::Keyer { .. } => vec2(320.0, 420.0),
+        DarkNode::AudioReactor { .. } => vec2(300.0, 340.0),
+        DarkNode::TextGenerator { .. } | DarkNode::ShapeGenerator { .. } => vec2(300.0, 280.0),
+        DarkNode::Transform2D { .. } | DarkNode::BlurSharpen { .. } | DarkNode::DistortLens { .. } => {
+            vec2(300.0, 250.0)
+        }
+        _ => vec2(300.0, 180.0),
+    }
+}
+
+/// Lấy `Rect` thực tế của Node trên graph (hoặc ước lượng theo loại Node ở frame đầu tiên).
+pub fn node_rect_or_fallback(
+    node_id: NodeId,
+    pos: Pos2,
+    node: &DarkNode,
+    rects: &HashMap<NodeId, Rect>,
+) -> Rect {
+    rects
+        .get(&node_id)
+        .copied()
+        .unwrap_or_else(|| Rect::from_min_size(pos, fallback_node_size(node)))
+}
 
 /// Hành động phát sinh từ Menu Chuột Phải hoặc phím tắt của Visual Group.
 #[derive(Debug, Clone)]
@@ -236,7 +273,7 @@ pub fn ungroup_at_index(
     Some(format!("Đã rã nhóm '{}' (giữ nguyên {} nodes)", removed.title, count))
 }
 
-/// Căn vừa kích thước group ôm sát các Node bên trong.
+/// Căn vừa kích thước group ôm sát các Node bên trong dựa trên `Rect` thực tế của từng Node.
 pub fn auto_fit_group_at_index(
     idx: usize,
     state: &mut NodeGraphState,
@@ -244,15 +281,101 @@ pub fn auto_fit_group_at_index(
     if idx >= state.groups.len() {
         return false;
     }
-    let node_rects: Vec<Rect> = state.snarl
+    let current_rect = state.groups[idx].rect();
+    let node_rects: Vec<Rect> = state
+        .snarl
         .nodes_pos_ids()
-        .map(|(_, pos, _)| Rect::from_min_size(pos, vec2(220.0, 160.0)))
+        .filter_map(|(id, pos, node)| {
+            let r = node_rect_or_fallback(id, pos, node, &state.node_rects);
+            if matches!(node, DarkNode::Output) && !current_rect.contains(r.center()) {
+                return None;
+            }
+            Some(r)
+        })
         .collect();
     if let Some(group) = state.groups.get_mut(idx) {
         group.auto_fit(node_rects)
     } else {
         false
     }
+}
+
+/// Tạo Visual Group mới bao quanh các Node đang chọn (dùng `Rect` thực tế nếu đã đo),
+/// hoặc tạo khung mặc định lệch so le nếu chưa chọn Node nào.
+pub fn create_group_from_selection(
+    state: &mut NodeGraphState,
+    snarl_id: egui::Id,
+    ctx: &egui::Context,
+    custom_title: Option<String>,
+) -> (usize, usize) {
+    let selected_nodes = egui_snarl::ui::get_selected_nodes(snarl_id, ctx);
+    let mut bb = Rect::NOTHING;
+    let mut count = 0usize;
+    for &node_id in &selected_nodes {
+        if let Some(info) = state.snarl.get_node_info(node_id) {
+            let r = node_rect_or_fallback(node_id, info.pos, &info.value, &state.node_rects);
+            bb.extend_with(r.min);
+            bb.extend_with(r.max);
+            count += 1;
+        }
+    }
+    let next_id = state.groups.len() + 1;
+    let color = VisualGroup::default_color(state.groups.len());
+    let title = custom_title
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty())
+        .unwrap_or_else(|| format!("Group {next_id}"));
+    let (pos, size) = if bb.is_finite() {
+        let min = Pos2::new(bb.min.x - 35.0, bb.min.y - 45.0);
+        let max = Pos2::new((bb.max.x + 35.0).max(min.x + 240.0), (bb.max.y + 35.0).max(min.y + 140.0));
+        (min, max - min)
+    } else {
+        let offset = (state.groups.len() as f32) * 50.0;
+        (Pos2::new(120.0 + offset, 120.0 + offset), Vec2::new(450.0, 300.0))
+    };
+    state.groups.push(VisualGroup::new(next_id, title, pos, size, color));
+    (next_id, count)
+}
+
+/// Thực hiện các yêu cầu auto-fit sau khi `SnarlWidget::show` đã thu thập xong `node_rects` thật.
+/// Trả về `true` nếu có group được cập nhật kích thước (để caller `request_repaint()`).
+pub fn apply_pending_group_fits(state: &mut NodeGraphState) -> bool {
+    if state.pending_group_fits.is_empty() || state.groups.is_empty() {
+        state.pending_group_fits.clear();
+        return false;
+    }
+    if state.node_rects.is_empty() {
+        return false;
+    }
+    let pending = std::mem::take(&mut state.pending_group_fits);
+    let mut changed = false;
+    for req in pending {
+        match req {
+            PendingGroupFit::AllGroups => {
+                if state.groups.len() == 1 {
+                    let non_out_rects: Vec<Rect> = state
+                        .snarl
+                        .nodes_pos_ids()
+                        .filter(|(_, _, n)| !matches!(n, DarkNode::Output))
+                        .map(|(id, pos, n)| node_rect_or_fallback(id, pos, n, &state.node_rects))
+                        .collect();
+                    if !non_out_rects.is_empty() {
+                        changed |= state.groups[0].fit_exact_rects(non_out_rects);
+                    } else {
+                        changed |= auto_fit_group_at_index(0, state);
+                    }
+                } else {
+                    for idx in 0..state.groups.len() {
+                        changed |= auto_fit_group_at_index(idx, state);
+                    }
+                }
+            }
+            PendingGroupFit::ByGroupIndex(idx) => {
+                changed |= auto_fit_group_at_index(idx, state);
+            }
+        }
+    }
+    changed
 }
 
 /// Xóa cả khung Visual Group VÀ toàn bộ Node con nằm bên trong.
@@ -299,31 +422,9 @@ pub fn show_groups_dialog(
             ui.horizontal(|ui| {
                 ui.label("Tên:");
                 ui.text_edit_singleline(&mut state.new_group_title);
-                let default_name = format!("Group {}", state.groups.len() + 1);
-                let title = if state.new_group_title.trim().is_empty() {
-                    default_name
-                } else {
-                    state.new_group_title.trim().to_string()
-                };
                 if ui.button("Tạo nhóm").clicked() {
-                    let selected_nodes = egui_snarl::ui::get_selected_nodes(snarl_id, ui.ctx());
-                    let mut bb = Rect::NOTHING;
-                    for &node_id in &selected_nodes {
-                        if let Some(info) = state.snarl.get_node_info(node_id) {
-                            bb.extend_with(info.pos);
-                            bb.extend_with(info.pos + vec2(220.0, 160.0));
-                        }
-                    }
-                    let next_id = state.groups.len() + 1;
-                    let color = VisualGroup::default_color(state.groups.len());
-                    let (pos, size) = if bb.is_finite() {
-                        let expanded = bb.expand(35.0);
-                        (expanded.min, expanded.size())
-                    } else {
-                        let offset = (state.groups.len() as f32) * 50.0;
-                        (Pos2::new(120.0 + offset, 120.0 + offset), Vec2::new(450.0, 300.0))
-                    };
-                    state.groups.push(VisualGroup::new(next_id, title, pos, size, color));
+                    let custom = state.new_group_title.clone();
+                    create_group_from_selection(state, snarl_id, ui.ctx(), Some(custom));
                     state.new_group_title.clear();
                     state.status_message = "Đã tạo Visual Group mới".to_string();
                 }

@@ -1,0 +1,181 @@
+{
+  "id": "builtin.audio_waveform",
+  "name": "Audio Waveform Line (60 FPS)",
+  "category": "Built-in / FX",
+  "pack": "Darkworks Built-in",
+  "version": "2.0.0",
+  "description": "Sóng nhạc liên tục 60 FPS kết hợp AudioReactor",
+  "aliases": [
+    "builtin",
+    "template",
+    "waveform",
+    "audio"
+  ],
+  "graph": {
+    "nodes": [
+      {
+        "id": 0,
+        "pos": [
+          80.0,
+          80.0
+        ],
+        "node": {
+          "ShapeGenerator": {
+            "shape_type": "Rectangle",
+            "size": [
+              1920.0,
+              4.0
+            ],
+            "corner_radius": 0.0,
+            "color": [
+              0.0,
+              0.9,
+              1.0,
+              1.0
+            ],
+            "position": [
+              0.0,
+              0.0
+            ],
+            "stroke_width": 0.0,
+            "stroke_color": [
+              1.0,
+              1.0,
+              1.0,
+              1.0
+            ],
+            "feather": 0.0
+          }
+        }
+      },
+      {
+        "id": 1,
+        "pos": [
+          80.0,
+          400.0
+        ],
+        "node": {
+          "AudioReactor": {
+            "band": "MasterPeak",
+            "multiplier": 2.0,
+            "smooth": 0.3,
+            "vec2_axis": [
+              0.0,
+              0.0
+            ],
+            "track_name": "Master",
+            "threshold": 0.0,
+            "offset": 0.0,
+            "decay": 0.2,
+            "shake": false
+          }
+        }
+      },
+      {
+        "id": 2,
+        "pos": [
+          470.0,
+          120.0
+        ],
+        "node": {
+          "DistortLens": {
+            "distort_type": "RippleWave",
+            "intensity": 0.8,
+            "radius": 1.0,
+            "center": [
+              0.0,
+              0.0
+            ],
+            "feather": 0.4
+          }
+        }
+      },
+      {
+        "id": 3,
+        "pos": [
+          470.0,
+          410.0
+        ],
+        "node": {
+          "VideoInput": {
+            "track_name": "Auto"
+          }
+        }
+      },
+      {
+        "id": 4,
+        "pos": [
+          860.0,
+          200.0
+        ],
+        "node": {
+          "Blend": {
+            "mode": "Screen",
+            "opacity": 1.0
+          }
+        }
+      },
+      {
+        "id": 5,
+        "pos": [
+          1250.0,
+          200.0
+        ],
+        "node": "Output"
+      }
+    ],
+    "wires": [
+      {
+        "out_node": 0,
+        "out_pin": 0,
+        "in_node": 2,
+        "in_pin": 0
+      },
+      {
+        "out_node": 1,
+        "out_pin": 0,
+        "in_node": 2,
+        "in_pin": 1
+      },
+      {
+        "out_node": 3,
+        "out_pin": 0,
+        "in_node": 4,
+        "in_pin": 0
+      },
+      {
+        "out_node": 2,
+        "out_pin": 0,
+        "in_node": 4,
+        "in_pin": 1
+      },
+      {
+        "out_node": 4,
+        "out_pin": 0,
+        "in_node": 5,
+        "in_pin": 0
+      }
+    ],
+    "groups": [
+      {
+        "id": 2,
+        "title": "2. CONTINUOUS AUDIO WAVEFORM LINE PIPELINE",
+        "min": [
+          45.0,
+          35.0
+        ],
+        "max": [
+          1195.0,
+          775.0
+        ],
+        "color_rgba": [
+          0,
+          27,
+          14,
+          30
+        ],
+        "is_locked": false
+      }
+    ]
+  }
+}

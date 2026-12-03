@@ -478,3 +478,92 @@ fn audio_reactor_causal_decay_and_threshold_gate_work_on_transient_kick() {
     assert!((crate::nodes::linear_rms_to_db(rms) - (-12.0412)).abs() < 0.05);
     assert_eq!(crate::nodes::linear_rms_to_db(0.0), -120.0);
 }
+
+#[test]
+fn linear_wipe_preset_works_for_single_clip_and_fx_overlay() {
+    use std::sync::Arc;
+    use darkworks_node_graph_core::system_presets;
+    use filmcraft_media::generators::GeneratorSource;
+    use filmcraft_media::{Generator, MediaSource};
+    use filmcraft_project::{MediaClip, MediaRef};
+    use filmcraft_time::TICKS_PER_SECOND;
+
+    let wipe_doc = system_presets()
+        .into_iter()
+        .find(|p| p.id == "tr.linear_wipe")
+        .expect("tr.linear_wipe preset")
+        .doc;
+
+    let rate = FrameRate::FPS_24;
+    let dur = Tick(2 * TICKS_PER_SECOND);
+    let mut p = Project::new("wipe_test");
+    let mut map = crate::SourceMap::default();
+    let (w, h) = (160, 90);
+    let mut add_solid = |color: [f32; 4]| -> filmcraft_project::ItemId {
+        let g = GeneratorSource::new(Generator::ColorMatte { color }, w, h, rate, dur);
+        let info = g.info().clone();
+        let generator = g.generator.clone();
+        let id = p.add_item(
+            &info.name.clone(),
+            Label::Iris,
+            ItemKind::Media(Box::new(MediaClip {
+                media: MediaRef::Generator(generator),
+                info,
+                interpret: Default::default(),
+                mark_in: None,
+                mark_out: None,
+                markers: vec![],
+                offline: false,
+                proxy: None,
+                identity: None,
+            })),
+            None,
+        );
+        map.0.insert(id, Arc::new(g) as crate::SharedSource);
+        id
+    };
+
+    let red_id = add_solid([1.0, 0.05, 0.05, 1.0]);
+    let blue_id = add_solid([0.05, 0.15, 1.0, 1.0]);
+    let adj_id = p.add_item(
+        "Wipe FX",
+        Label::Iris,
+        ItemKind::AdjustmentLayer { width: w, height: h, rate, duration: dur },
+        None,
+    );
+    let seq_id = p.new_sequence(
+        "Main",
+        SequenceSettings { width: w, height: h, frame_rate: rate, ..Default::default() },
+        3,
+        0,
+        None,
+    );
+
+    let mid_t = Tick(TICKS_PER_SECOND);
+
+    // 1. Apply to Clip trên V1 duy nhất: All Below trống -> quét từ đen vào Red (p=0.5: trái Red, phải đen)
+    let mut v1_item = p.make_track_item(red_id, TrackKind::Video, Tick::ZERO, TimeRange::new(Tick::ZERO, dur), rate).unwrap();
+    v1_item.node_graph = Some(Box::new(wipe_doc.clone()));
+    p.sequence_mut(seq_id).unwrap().video_tracks[0].items.push(v1_item);
+    let img_single = crate::render_sequence(&p, seq_id, mid_t, RenderOptions::default(), &map);
+    assert!(img_single.get(4, 45)[0] > 0.5, "single clip V1: left half must reveal Red");
+    assert!(img_single.get(155, 45)[3] < 0.05, "single clip V1: right half must remain empty/black");
+
+    // 2. Add as FX Clip (V2) phủ trên 1 clip V1 -> quét từ Red sang đen
+    p.sequence_mut(seq_id).unwrap().video_tracks[0].items[0].node_graph = None;
+    let mut fx_item = p.make_track_item(adj_id, TrackKind::Video, Tick::ZERO, TimeRange::new(Tick::ZERO, dur), rate).unwrap();
+    fx_item.node_graph = Some(Box::new(wipe_doc));
+    p.sequence_mut(seq_id).unwrap().video_tracks[1].items.push(fx_item.clone());
+    let img_fx1 = crate::render_sequence(&p, seq_id, mid_t, RenderOptions::default(), &map);
+    assert!(img_fx1.get(4, 45)[3] < 0.05, "FX on 1 clip: left half wipes to empty/black");
+    assert!(img_fx1.get(155, 45)[0] > 0.5, "FX on 1 clip: right half remains Red");
+
+    // 3. Add as FX Clip (V3) phủ lên V1 (Red) + V2 (Blue) -> quét từ Red (V1) sang Blue (V2)
+    p.sequence_mut(seq_id).unwrap().video_tracks[1].items.clear();
+    let v2_blue = p.make_track_item(blue_id, TrackKind::Video, Tick::ZERO, TimeRange::new(Tick::ZERO, dur), rate).unwrap();
+    p.sequence_mut(seq_id).unwrap().video_tracks[1].items.push(v2_blue);
+    p.sequence_mut(seq_id).unwrap().video_tracks[2].items.push(fx_item);
+    let img_fx2 = crate::render_sequence(&p, seq_id, mid_t, RenderOptions::default(), &map);
+    assert!(img_fx2.get(4, 45)[2] > 0.5 && img_fx2.get(4, 45)[0] < 0.1, "FX over V1+V2: left half must show V2 Blue");
+    assert!(img_fx2.get(155, 45)[0] > 0.5 && img_fx2.get(155, 45)[2] < 0.1, "FX over V1+V2: right half must show V1 Red");
+}

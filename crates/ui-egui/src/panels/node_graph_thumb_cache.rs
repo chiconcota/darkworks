@@ -4,9 +4,8 @@ use std::collections::{HashSet, hash_map::DefaultHasher};
 use std::hash::{Hash, Hasher};
 use std::path::{Path, PathBuf};
 
-use darkworks_node_graph::{BuiltinPresetKind, NodeGraphPreset};
 use darkworks_node_graph_core::{
-    NodeGraphDoc, PresetCatalogEntry, PresetSource, color_grade_presets, micro_fx_presets,
+    NodeGraphDoc, PresetCatalogEntry, PresetSource, builtin_presets, system_presets,
 };
 use filmcraft_render::nodes::preview_node_graph_thumbnail;
 use serde::{Deserialize, Serialize};
@@ -165,51 +164,8 @@ pub fn get_or_render_thumb(
 }
 
 fn push_system_presets(out: &mut Vec<PresetCatalogEntry>) {
-    const BUILTINS: &[(&str, BuiltinPresetKind, &str, &str)] = &[
-        (
-            "builtin.news_ticker",
-            BuiltinPresetKind::NewsTickerBanner,
-            "News Ticker Banner",
-            "Dải tin tức nền xanh bo góc + Text chạy ngang",
-        ),
-        (
-            "builtin.audio_waveform",
-            BuiltinPresetKind::ContinuousAudioWaveform,
-            "Audio Waveform Line (60 FPS)",
-            "Sóng nhạc liên tục 60 FPS kết hợp AudioReactor",
-        ),
-        (
-            "builtin.spotlight_invert",
-            BuiltinPresetKind::SpotlightInvert,
-            "Spotlight Invert",
-            "Vùng tròn đảo âm bản theo mặt nạ Shape",
-        ),
-        (
-            "builtin.audio_beat_flash",
-            BuiltinPresetKind::AudioBeatFlash,
-            "Audio Beat Invert Flash",
-            "Chớp sáng theo nhịp trống Bass bằng AudioReactor",
-        ),
-        (
-            "builtin.cinematic_glow",
-            BuiltinPresetKind::CinematicSoftGlow,
-            "Cinematic Soft Glow",
-            "Tỏa sáng điện ảnh Bokeh + Blend Screen",
-        ),
-    ];
-    for &(id, kind, name, desc) in BUILTINS {
-        out.push(PresetCatalogEntry {
-            id: id.to_string(),
-            name: name.to_string(),
-            category: "Built-in / FX".to_string(),
-            source: PresetSource::Builtin,
-            description: desc.to_string(),
-            aliases: vec!["builtin".to_string(), "template".to_string()],
-            doc: NodeGraphPreset::builtin_doc(kind),
-        });
-    }
-    out.extend(color_grade_presets());
-    out.extend(micro_fx_presets());
+    out.extend(builtin_presets());
+    out.extend(system_presets());
 }
 
 /// Gom toàn bộ Preset khi đã có sẵn `&mut NodeGraphState` đang khóa (tránh self-deadlock Mutex).
@@ -223,18 +179,21 @@ pub fn collect_all_presets_with_state(
         node_graph_presets::refresh_user_presets(app, &mut ng.preset_ui);
     }
     for entry in &ng.preset_ui.user_presets {
-        let fname = entry
-            .path
-            .file_name()
-            .and_then(|n| n.to_str())
-            .unwrap_or(&entry.doc.name);
+        let pack = entry.pack_label();
+        let mut aliases = entry.doc.aliases.clone();
+        aliases.push("user".to_string());
+        aliases.push("custom".to_string());
+        if !pack.is_empty() {
+            aliases.push(pack.clone());
+        }
         out.push(PresetCatalogEntry {
-            id: format!("user:{fname}"),
+            id: format!("user:{}", entry.rel_path),
             name: entry.doc.name.clone(),
             category: entry.doc.category.clone(),
+            pack,
             source: PresetSource::User,
             description: entry.doc.description.clone(),
-            aliases: vec!["user".to_string(), "custom".to_string()],
+            aliases,
             doc: entry.doc.graph.clone(),
         });
     }

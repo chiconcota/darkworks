@@ -3,12 +3,13 @@
 use std::path::{Path, PathBuf};
 
 use darkworks_node_graph::{
-    NodeGraphDoc, NodeGraphPresetDoc, chain_node_graphs, doc_from_snarl, ensure_preset_extension,
-    sanitize_preset_filename, snarl_from_doc,
+    NodeGraphDoc, NodeGraphPresetDoc, chain_node_graphs_with_label, doc_from_snarl,
+    ensure_preset_extension, ensure_preset_visual_group, sanitize_preset_filename, snarl_from_doc,
 };
 use egui::{RichText, Ui, vec2};
 
 use super::node_graph::{self, NodeGraphState};
+use super::node_graph_groups::PendingGroupFit;
 use crate::FilmcraftApp;
 use crate::native_dialogs::FileDialog;
 
@@ -22,11 +23,27 @@ pub enum PresetApplyMode {
     Chain,
 }
 
-/// Một User Preset được quét từ thư mục dùng chung `<data_dir>/Node Presets`.
+/// Một User Preset (hoặc Preset thuộc gói thương mại `Pack`) được quét từ `<data_dir>/Node Presets/`.
 #[derive(Debug, Clone)]
 pub struct UserPresetEntry {
     pub path: PathBuf,
+    /// Đường dẫn tương đối so với `<data_dir>/Node Presets/` (vd: `"TikTok Pack/neon.preset.json"`).
+    pub rel_path: String,
     pub doc: NodeGraphPresetDoc,
+}
+
+impl UserPresetEntry {
+    /// Tên gói (ưu tiên trường `pack` trong JSON; nếu nằm trong thư mục con thì lấy tên thư mục cấp 1).
+    #[must_use]
+    pub fn pack_label(&self) -> String {
+        if !self.doc.pack.trim().is_empty() {
+            return self.doc.pack.trim().to_string();
+        }
+        if let Some((folder, _)) = self.rel_path.split_once('/') {
+            return folder.to_string();
+        }
+        String::new()
+    }
 }
 
 /// Trạng thái UI của tính năng Lưu / Nạp Preset.
@@ -64,18 +81,20 @@ pub fn user_presets_dir(app: &FilmcraftApp) -> Option<PathBuf> {
         .or_else(|| filmcraft_engine::autosave::default_data_dir().map(|d| d.join("Node Presets")))
 }
 
-/// Quét lại toàn bộ file `.preset.json` / `.json` trong thư mục User Presets.
-pub fn refresh_user_presets(app: &FilmcraftApp, ui_state: &mut PresetUiState) {
-    ui_state.user_presets.clear();
-    ui_state.presets_loaded = true;
-    let Some(dir) = user_presets_dir(app) else {
-        return;
-    };
-    let Ok(entries) = std::fs::read_dir(&dir) else {
+fn scan_user_presets_recursive(dir: &Path, root: &Path, out: &mut Vec<UserPresetEntry>) {
+    let Ok(entries) = std::fs::read_dir(dir) else {
         return;
     };
     for entry in entries.flatten() {
         let path = entry.path();
+        let file_name = path.file_name().and_then(|n| n.to_str()).unwrap_or("");
+        if file_name.starts_with('.') {
+            continue;
+        }
+        if path.is_dir() {
+            scan_user_presets_recursive(&path, root, out);
+            continue;
+        }
         if !path.is_file() {
             continue;
         }
@@ -87,36 +106,60 @@ pub fn refresh_user_presets(app: &FilmcraftApp, ui_state: &mut PresetUiState) {
             continue;
         }
         if let Ok(doc) = NodeGraphPresetDoc::load_from_file(&path) {
-            ui_state.user_presets.push(UserPresetEntry { path, doc });
+            let rel_path = path
+                .strip_prefix(root)
+                .map(|p| p.to_string_lossy().replace('\\', "/"))
+                .unwrap_or_else(|_| file_name.to_string());
+            out.push(UserPresetEntry { path, rel_path, doc });
         }
     }
-    ui_state
-        .user_presets
-        .sort_by(|a, b| a.doc.category.cmp(&b.doc.category).then_with(|| a.doc.name.cmp(&b.doc.name)));
 }
 
-/// Xóa một User Preset khỏi thư mục dùng chung dựa theo catalog ID (`"user:<filename>"`).
+/// Quét đệ quy toàn bộ file `.preset.json` / `.json` và các thư mục Pack trong `<data_dir>/Node Presets`.
+pub fn refresh_user_presets(app: &FilmcraftApp, ui_state: &mut PresetUiState) {
+    ui_state.user_presets.clear();
+    ui_state.presets_loaded = true;
+    let Some(dir) = user_presets_dir(app) else {
+        return;
+    };
+    scan_user_presets_recursive(&dir, &dir, &mut ui_state.user_presets);
+    ui_state.user_presets.sort_by(|a, b| {
+        a.pack_label()
+            .cmp(&b.pack_label())
+            .then_with(|| a.doc.category.cmp(&b.doc.category))
+            .then_with(|| a.doc.name.cmp(&b.doc.name))
+    });
+}
+
+/// Xóa một User Preset khỏi thư mục dùng chung dựa theo catalog ID (`"user:<rel_path>"`).
 pub fn delete_user_preset_by_id(
     app: &mut FilmcraftApp,
     ctx: &egui::Context,
     preset_id: &str,
 ) -> Result<String, String> {
-    let Some(fname) = preset_id.strip_prefix("user:") else {
+    let Some(rel_path) = preset_id.strip_prefix("user:") else {
         return Err("Chỉ có thể xóa Preset do người dùng lưu".to_string());
     };
-    if fname.is_empty() || fname.contains('/') || fname.contains('\\') || fname.contains("..") {
-        return Err("Tên file Preset không hợp lệ".to_string());
+    if rel_path.is_empty()
+        || rel_path.starts_with('/')
+        || rel_path.contains('\\')
+        || rel_path.split('/').any(|seg| seg.is_empty() || seg == "." || seg == "..")
+    {
+        return Err("Đường dẫn file Preset không hợp lệ".to_string());
     }
     let Some(dir) = user_presets_dir(app) else {
         return Err("Không xác định được thư mục User Presets".to_string());
     };
-    let path = dir.join(fname);
+    let mut path = dir;
+    for seg in rel_path.split('/') {
+        path.push(seg);
+    }
     std::fs::remove_file(&path).map_err(|e| format!("Không thể xóa Preset: {e}"))?;
     node_graph::with_state(ctx, |ng| {
         refresh_user_presets(app, &mut ng.preset_ui);
-        ng.status_message = format!("🗑 Đã xóa Preset: {fname}");
+        ng.status_message = format!("🗑 Đã xóa Preset: {rel_path}");
     });
-    Ok(fname.to_string())
+    Ok(rel_path.to_string())
 }
 
 /// Menu gọn quản lý file Preset (`Save`, `Export`, `Import`, mở thư mục & quét lại),
@@ -195,17 +238,31 @@ pub fn apply_graph_doc(
     let final_doc = match mode {
         PresetApplyMode::Replace => {
             state.detach_to_scratchpad();
-            incoming_doc.clone()
+            ensure_preset_visual_group(incoming_doc, label, 0)
         }
         PresetApplyMode::Chain => {
             let current = doc_from_snarl(&state.snarl, &state.groups, &state.custom_titles);
-            chain_node_graphs(&current, incoming_doc)
+            chain_node_graphs_with_label(&current, incoming_doc, Some(label))
         }
     };
     let (snarl, groups, custom_titles) = snarl_from_doc(&final_doc);
+    let added_group_idx = groups.len().checked_sub(1);
     state.snarl = snarl;
     state.groups = groups;
     state.custom_titles = custom_titles;
+    state.node_rects.clear();
+    state.pending_group_fits.clear();
+    match mode {
+        PresetApplyMode::Replace if !state.groups.is_empty() => {
+            state.pending_group_fits.push(PendingGroupFit::AllGroups);
+        }
+        PresetApplyMode::Chain => {
+            if let Some(idx) = added_group_idx {
+                state.pending_group_fits.push(PendingGroupFit::ByGroupIndex(idx));
+            }
+        }
+        _ => {}
+    }
     state.selected_group = None;
     state.last_hovered_group = None;
     state.status_message = match mode {

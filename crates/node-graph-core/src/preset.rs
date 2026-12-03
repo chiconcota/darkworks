@@ -31,13 +31,19 @@ pub enum PresetDocError {
 /// Định dạng chuẩn của file `.preset.json` (lưu trọn vẹn metadata + `NodeGraphDoc` gồm dây nối và tọa độ).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct NodeGraphPresetDoc {
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub id: String,
     pub name: String,
     #[serde(default = "default_category")]
     pub category: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub pack: String,
     #[serde(default = "default_version")]
     pub version: String,
     #[serde(default)]
     pub description: String,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub aliases: Vec<String>,
     pub graph: NodeGraphDoc,
 }
 
@@ -65,10 +71,13 @@ impl NodeGraphPresetDoc {
         graph: NodeGraphDoc,
     ) -> Self {
         Self {
+            id: String::new(),
             name: name.into(),
             category: category.into(),
+            pack: String::new(),
             version: default_version(),
             description: description.into(),
+            aliases: Vec::new(),
             graph,
         }
     }
@@ -98,10 +107,13 @@ impl NodeGraphPresetDoc {
                         })
                         .collect();
                     return Ok(Self {
+                        id: String::new(),
                         name: legacy.name,
                         category: default_category(),
+                        pack: String::new(),
                         version: legacy.version,
                         description: legacy.description,
+                        aliases: Vec::new(),
                         graph: NodeGraphDoc {
                             nodes,
                             wires: Vec::new(),
@@ -174,12 +186,93 @@ pub fn ensure_preset_extension(path: &str) -> String {
     }
 }
 
+const DEFAULT_GROUP_PALETTE: [[u8; 4]; 6] = [
+    [138, 43, 226, 35],
+    [30, 144, 255, 35],
+    [0, 206, 209, 35],
+    [46, 139, 87, 35],
+    [255, 140, 0, 35],
+    [220, 20, 60, 35],
+];
+
+fn estimate_node_size(node: &DarkNode) -> [f32; 2] {
+    match node {
+        DarkNode::ColorGrade { .. } | DarkNode::Keyer { .. } => [320.0, 420.0],
+        DarkNode::AudioReactor { .. } => [300.0, 340.0],
+        DarkNode::TextGenerator { .. } | DarkNode::ShapeGenerator { .. } => [300.0, 280.0],
+        DarkNode::Transform2D { .. } | DarkNode::BlurSharpen { .. } | DarkNode::DistortLens { .. } => {
+            [300.0, 250.0]
+        }
+        _ => [300.0, 180.0],
+    }
+}
+
+fn build_group_for_entries(
+    id: usize,
+    title: &str,
+    entries: &[&NodeEntry],
+    color_idx: usize,
+) -> Option<VisualGroupDoc> {
+    if entries.is_empty() || title.trim().is_empty() {
+        return None;
+    }
+    let mut min_x = f32::INFINITY;
+    let mut min_y = f32::INFINITY;
+    let mut max_x = f32::NEG_INFINITY;
+    let mut max_y = f32::NEG_INFINITY;
+    for n in entries {
+        let [w, h] = estimate_node_size(&n.node);
+        min_x = min_x.min(n.pos[0]);
+        min_y = min_y.min(n.pos[1]);
+        max_x = max_x.max(n.pos[0] + w);
+        max_y = max_y.max(n.pos[1] + h);
+    }
+    if !min_x.is_finite() || !min_y.is_finite() {
+        return None;
+    }
+    Some(VisualGroupDoc {
+        id,
+        title: title.trim().to_string(),
+        min: [min_x - 35.0, min_y - 45.0],
+        max: [(max_x + 35.0).max(min_x + 240.0), (max_y + 35.0).max(min_y + 140.0)],
+        color_rgba: DEFAULT_GROUP_PALETTE[color_idx % DEFAULT_GROUP_PALETTE.len()],
+        is_locked: false,
+    })
+}
+
+/// Bổ sung khung `VisualGroupDoc` mang tên `label` nếu `doc.groups` đang trống.
+#[must_use]
+pub fn ensure_preset_visual_group(
+    doc: &NodeGraphDoc,
+    label: &str,
+    color_idx: usize,
+) -> NodeGraphDoc {
+    if !doc.groups.is_empty() || doc.nodes.is_empty() || label.trim().is_empty() {
+        return doc.clone();
+    }
+    let mut out = doc.clone();
+    let targets: Vec<&NodeEntry> = doc
+        .nodes
+        .iter()
+        .filter(|n| !matches!(n.node, DarkNode::Output))
+        .collect();
+    let slice = if targets.is_empty() {
+        doc.nodes.iter().collect::<Vec<_>>()
+    } else {
+        targets
+    };
+    if let Some(group) = build_group_for_entries(1, label, &slice, color_idx) {
+        out.groups.push(group);
+    }
+    out
+}
+
 fn graph_x_bounds(doc: &NodeGraphDoc) -> (f32, f32) {
     let mut min_x = f32::INFINITY;
     let mut max_x = f32::NEG_INFINITY;
     for n in &doc.nodes {
         min_x = min_x.min(n.pos[0]);
-        max_x = max_x.max(n.pos[0] + 220.0);
+        max_x = max_x.max(n.pos[0] + 320.0);
     }
     if !min_x.is_finite() || !max_x.is_finite() {
         (0.0, 0.0)
@@ -196,8 +289,22 @@ fn graph_x_bounds(doc: &NodeGraphDoc) -> (f32, f32) {
 ///   để hòa trộn `base` (Background) và `incoming` (Foreground) trước `Final Output`.
 #[must_use]
 pub fn chain_node_graphs(base: &NodeGraphDoc, incoming: &NodeGraphDoc) -> NodeGraphDoc {
+    chain_node_graphs_with_label(base, incoming, None)
+}
+
+/// Phiên bản [`chain_node_graphs`] hỗ trợ tự động bọc `VisualGroupDoc` theo `preset_label`
+/// khi `incoming.groups` rỗng.
+#[must_use]
+pub fn chain_node_graphs_with_label(
+    base: &NodeGraphDoc,
+    incoming: &NodeGraphDoc,
+    preset_label: Option<&str>,
+) -> NodeGraphDoc {
     if base.is_empty() {
-        return incoming.clone();
+        return match preset_label {
+            Some(label) => ensure_preset_visual_group(incoming, label, 0),
+            None => incoming.clone(),
+        };
     }
     if incoming.is_empty() {
         return base.clone();
@@ -218,7 +325,10 @@ pub fn chain_node_graphs(base: &NodeGraphDoc, incoming: &NodeGraphDoc) -> NodeGr
 
     let Some((base_src_node, base_src_pin)) = base_source else {
         // Đồ thị gốc chưa nối tới Output -> dùng đồ thị mới thay thế gọn gàng
-        return incoming.clone();
+        return match preset_label {
+            Some(label) => ensure_preset_visual_group(incoming, label, 0),
+            None => incoming.clone(),
+        };
     };
 
     let id_offset = base.nodes.iter().map(|n| n.id).max().map_or(1, |m| m + 1);
@@ -226,7 +336,7 @@ pub fn chain_node_graphs(base: &NodeGraphDoc, incoming: &NodeGraphDoc) -> NodeGr
 
     let (_, base_max_x) = graph_x_bounds(base);
     let (inc_min_x, _) = graph_x_bounds(incoming);
-    let dx = (base_max_x - inc_min_x + 100.0).max(240.0);
+    let dx = (base_max_x - inc_min_x + 80.0).max(360.0);
 
     // Giữ toàn bộ node & dây của base trừ node Output cũ
     let mut nodes: Vec<NodeEntry> = base
@@ -389,15 +499,26 @@ pub fn chain_node_graphs(base: &NodeGraphDoc, incoming: &NodeGraphDoc) -> NodeGr
         });
     }
 
-    for g in &incoming.groups {
-        groups.push(VisualGroupDoc {
-            id: g.id + group_offset,
-            title: g.title.clone(),
-            min: [g.min[0] + dx, g.min[1]],
-            max: [g.max[0] + dx, g.max[1]],
-            color_rgba: g.color_rgba,
-            is_locked: g.is_locked,
-        });
+    if !incoming.groups.is_empty() {
+        for g in &incoming.groups {
+            groups.push(VisualGroupDoc {
+                id: g.id + group_offset,
+                title: g.title.clone(),
+                min: [g.min[0] + dx, g.min[1]],
+                max: [g.max[0] + dx, g.max[1]],
+                color_rgba: g.color_rgba,
+                is_locked: g.is_locked,
+            });
+        }
+    } else if let Some(label) = preset_label.map(str::trim).filter(|s| !s.is_empty()) {
+        let added_entries: Vec<&NodeEntry> = nodes
+            .iter()
+            .filter(|n| n.id >= id_offset && !matches!(n.node, DarkNode::Output))
+            .collect();
+        if let Some(group) = build_group_for_entries(group_offset, label, &added_entries, groups.len())
+        {
+            groups.push(group);
+        }
     }
 
     // Lọc bỏ dây trỏ tới node không tồn tại (defensive)
@@ -415,193 +536,5 @@ pub fn chain_node_graphs(base: &NodeGraphDoc, incoming: &NodeGraphDoc) -> NodeGr
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::evaluator::DagEvaluator;
-    use crate::node::{BlurType, ShapeType};
-
-    #[test]
-    fn preset_doc_roundtrip_preserves_wires_positions_and_groups() {
-        let doc = NodeGraphDoc {
-            nodes: vec![
-                NodeEntry {
-                    id: 0,
-                    pos: [40.0, 80.0],
-                    node: DarkNode::VideoInput {
-                        track_name: "V1".to_string(),
-                    },
-                    custom_title: Some("Clip Nguồn".to_string()),
-                },
-                NodeEntry {
-                    id: 1,
-                    pos: [320.0, 80.0],
-                    node: DarkNode::default_blur(BlurType::Gaussian, 12.0, 0.0, 1.0),
-                    custom_title: None,
-                },
-                NodeEntry {
-                    id: 2,
-                    pos: [600.0, 80.0],
-                    node: DarkNode::Output,
-                    custom_title: None,
-                },
-            ],
-            wires: vec![
-                NodeWire {
-                    out_node: 0,
-                    out_pin: 0,
-                    in_node: 1,
-                    in_pin: 0,
-                },
-                NodeWire {
-                    out_node: 1,
-                    out_pin: 0,
-                    in_node: 2,
-                    in_pin: 0,
-                },
-            ],
-            groups: vec![VisualGroupDoc {
-                id: 1,
-                title: "My Glow".to_string(),
-                min: [20.0, 40.0],
-                max: [540.0, 260.0],
-                color_rgba: [30, 144, 255, 35],
-                is_locked: false,
-            }],
-        };
-
-        let preset = NodeGraphPresetDoc::new("Soft Blur", "Blur", "Test description", doc.clone());
-        let json = preset.to_json_string().expect("serialize");
-        let parsed = NodeGraphPresetDoc::from_json_str(&json).expect("deserialize");
-        assert_eq!(parsed.name, "Soft Blur");
-        assert_eq!(parsed.category, "Blur");
-        assert_eq!(parsed.graph, doc);
-    }
-
-    #[test]
-    fn preset_doc_loads_legacy_format_without_wires() {
-        let legacy_json = r#"{
-            "name": "Legacy Preset",
-            "version": "1.0.0",
-            "description": "Old format",
-            "nodes": [
-                { "VideoInput": { "track_name": "V1" } },
-                "Output"
-            ],
-            "groups": []
-        }"#;
-        let parsed = NodeGraphPresetDoc::from_json_str(legacy_json).expect("legacy parse");
-        assert_eq!(parsed.name, "Legacy Preset");
-        assert_eq!(parsed.graph.nodes.len(), 2);
-        assert!(parsed.graph.wires.is_empty());
-    }
-
-    #[test]
-    fn chain_node_graphs_connects_filter_preset_and_overlay_preset() {
-        let base = NodeGraphDoc {
-            nodes: vec![
-                NodeEntry {
-                    id: 0,
-                    pos: [0.0, 0.0],
-                    node: DarkNode::VideoInput {
-                        track_name: "V1".to_string(),
-                    },
-                    custom_title: None,
-                },
-                NodeEntry {
-                    id: 1,
-                    pos: [240.0, 0.0],
-                    node: {
-                        let mut n = DarkNode::default_color_grade();
-                        if let DarkNode::ColorGrade { exposure, contrast, saturation, .. } = &mut n {
-                            *exposure = 0.4;
-                            *contrast = 1.1;
-                            *saturation = 1.2;
-                        }
-                        n
-                    },
-                    custom_title: None,
-                },
-                NodeEntry {
-                    id: 2,
-                    pos: [480.0, 0.0],
-                    node: DarkNode::Output,
-                    custom_title: None,
-                },
-            ],
-            wires: vec![
-                NodeWire { out_node: 0, out_pin: 0, in_node: 1, in_pin: 0 },
-                NodeWire { out_node: 1, out_pin: 0, in_node: 2, in_pin: 0 },
-            ],
-            groups: Vec::new(),
-        };
-
-        // Case A: Filter preset with VideoInput -> Blur -> Output
-        let filter_preset = NodeGraphDoc {
-            nodes: vec![
-                NodeEntry {
-                    id: 0,
-                    pos: [0.0, 0.0],
-                    node: DarkNode::VideoInput {
-                        track_name: "V1".to_string(),
-                    },
-                    custom_title: None,
-                },
-                NodeEntry {
-                    id: 1,
-                    pos: [240.0, 0.0],
-                    node: DarkNode::default_blur(BlurType::BokehBloom, 20.0, 0.0, 1.5),
-                    custom_title: None,
-                },
-                NodeEntry {
-                    id: 2,
-                    pos: [480.0, 0.0],
-                    node: DarkNode::Output,
-                    custom_title: None,
-                },
-            ],
-            wires: vec![
-                NodeWire { out_node: 0, out_pin: 0, in_node: 1, in_pin: 0 },
-                NodeWire { out_node: 1, out_pin: 0, in_node: 2, in_pin: 0 },
-            ],
-            groups: Vec::new(),
-        };
-
-        let chained = chain_node_graphs(&base, &filter_preset);
-        let plan = DagEvaluator::build_execution_plan(&chained).expect("chained DAG valid");
-        assert!(plan.steps.len() >= 4);
-        assert_eq!(
-            chained.nodes.iter().filter(|n| matches!(n.node, DarkNode::Output)).count(),
-            1
-        );
-        // ColorGrade (id 1) phải nối sang BlurSharpen (id 1 + 3 = 4)
-        assert!(chained.wires.iter().any(|w| w.out_node == 1 && w.in_node == 4));
-
-        // Case B: Overlay preset without VideoInput
-        let overlay = NodeGraphDoc {
-            nodes: vec![
-                NodeEntry {
-                    id: 0,
-                    pos: [0.0, 0.0],
-                    node: DarkNode::default_shape(
-                        ShapeType::RoundedRectangle,
-                        [800.0, 80.0],
-                        8.0,
-                        [0.0, 0.8, 1.0, 1.0],
-                    ),
-                    custom_title: None,
-                },
-                NodeEntry {
-                    id: 1,
-                    pos: [240.0, 0.0],
-                    node: DarkNode::Output,
-                    custom_title: None,
-                },
-            ],
-            wires: vec![NodeWire { out_node: 0, out_pin: 0, in_node: 1, in_pin: 0 }],
-            groups: Vec::new(),
-        };
-        let chained_overlay = chain_node_graphs(&base, &overlay);
-        DagEvaluator::build_execution_plan(&chained_overlay).expect("chained overlay DAG valid");
-        assert!(chained_overlay.nodes.iter().any(|n| matches!(n.node, DarkNode::Blend { .. })));
-    }
-}
+#[path = "preset_tests.rs"]
+mod tests;

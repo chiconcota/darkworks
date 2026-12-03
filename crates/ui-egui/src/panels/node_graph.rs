@@ -8,7 +8,7 @@ use darkworks_node_graph::{
     BuiltinPresetKind, DarkNode, DarkworksViewer, GraphHistory, GraphSnapshot, NodeGraphPreset,
     VisualGroup, ZoomAction,
 };
-use egui::{vec2, Color32, Pos2, Rect, Ui, Vec2};
+use egui::{vec2, Color32, Rect, Ui};
 use egui_snarl::{
     ui::{BackgroundPattern, SnarlStyle},
     Snarl,
@@ -49,6 +49,8 @@ pub struct NodeGraphState {
     pub last_synced_doc: Option<darkworks_node_graph_core::NodeGraphDoc>,
     pub last_observed_selection: Option<filmcraft_engine::project::ClipId>,
     pub preset_ui: PresetUiState,
+    pub node_rects: HashMap<egui_snarl::NodeId, Rect>,
+    pub pending_group_fits: Vec<node_graph_groups::PendingGroupFit>,
 }
 
 impl NodeGraphState {
@@ -71,6 +73,8 @@ impl NodeGraphState {
         self.custom_titles = snap.custom_titles;
         self.selected_group = None;
         self.last_hovered_group = None;
+        self.node_rects.clear();
+        self.pending_group_fits.clear();
     }
 
     /// Tách editor khỏi Clip đang gắn sang chế độ Nháp mà không làm mất Node Graph trên Clip cũ.
@@ -108,6 +112,8 @@ impl Default for NodeGraphState {
             last_synced_doc: None,
             last_observed_selection: None,
             preset_ui: PresetUiState::default(),
+            node_rects: HashMap::new(),
+            pending_group_fits: vec![node_graph_groups::PendingGroupFit::AllGroups],
         }
     }
 }
@@ -364,34 +370,11 @@ pub fn show(app: &mut FilmcraftApp, ui: &mut Ui, rect: Rect) {
         }
     } else if group_shortcut {
         state.push_undo();
-        let selected_nodes = egui_snarl::ui::get_selected_nodes(snarl_id, ui.ctx());
-        let mut bb = Rect::NOTHING;
-        for &node_id in &selected_nodes {
-            if let Some(info) = state.snarl.get_node_info(node_id) {
-                bb.extend_with(info.pos);
-                bb.extend_with(info.pos + vec2(220.0, 160.0));
-            }
-        }
-        let next_id = state.groups.len() + 1;
-        let color = VisualGroup::default_color(state.groups.len());
-        let (pos, size) = if bb.is_finite() {
-            let expanded = bb.expand(35.0);
-            (expanded.min, expanded.size())
-        } else {
-            let offset = (state.groups.len() as f32) * 50.0;
-            (Pos2::new(120.0 + offset, 120.0 + offset), Vec2::new(450.0, 300.0))
-        };
-        state.groups.push(VisualGroup::new(
-            next_id,
-            format!("Group {next_id}"),
-            pos,
-            size,
-            color,
-        ));
-        if selected_nodes.is_empty() {
+        let (next_id, count) = node_graph_groups::create_group_from_selection(state, snarl_id, ui.ctx(), None);
+        if count == 0 {
             state.status_message = format!("Đã tạo Group {next_id} (Ctrl+G)");
         } else {
-            state.status_message = format!("Đã tạo Group {next_id} bao quanh {} node (Ctrl+G)", selected_nodes.len());
+            state.status_message = format!("Đã tạo Group {next_id} bao quanh {count} node (Ctrl+G)");
         }
     }
 
@@ -437,6 +420,10 @@ pub fn show(app: &mut FilmcraftApp, ui: &mut Ui, rect: Rect) {
     state.custom_titles = viewer.custom_titles;
     state.renaming_node = viewer.renaming_node;
     state.renaming_buf = viewer.renaming_buf;
+    state.node_rects = viewer.node_rects;
+    if node_graph_groups::apply_pending_group_fits(state) {
+        ui.ctx().request_repaint();
+    }
     if let Some(removed) = viewer.node_to_remove {
         state.push_undo();
         state.snarl.remove_node(removed);

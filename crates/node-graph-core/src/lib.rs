@@ -26,11 +26,11 @@ pub use node::{
     TransitionType,
 };
 pub use preset::{
-    NodeGraphPresetDoc, PresetDocError, chain_node_graphs, ensure_preset_extension,
-    sanitize_preset_filename,
+    NodeGraphPresetDoc, PresetDocError, chain_node_graphs, chain_node_graphs_with_label,
+    ensure_preset_extension, ensure_preset_visual_group, sanitize_preset_filename,
 };
 pub use preset_library::{
-    LibraryCategory, PresetCatalogEntry, PresetSource, color_grade_presets, micro_fx_presets,
-    system_presets,
+    LibraryCategory, PresetCatalogEntry, PresetSource, builtin_presets, color_grade_presets,
+    micro_fx_presets, system_presets,
 };
 pub use types::NodeDataType;

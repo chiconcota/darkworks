@@ -78,10 +78,13 @@ pub(crate) fn graph_needs_below(doc: &NodeGraphDoc) -> bool {
     graph_needs_below_for(doc, None)
 }
 
-/// Kiểm tra đồ thị có dùng lại hình ảnh của layer bên dưới để tự trộn (`Blend`/`Output`) hay không.
+/// Kiểm tra đồ thị có dùng lại hình ảnh của layer bên dưới để tự trộn (`Blend`/`Transition`) hay không.
 pub(crate) fn graph_replaces_below(doc: &NodeGraphDoc) -> bool {
     graph_needs_below(doc)
-        && doc.nodes.iter().any(|e| matches!(e.node, DarkNode::Blend { .. }))
+        && doc
+            .nodes
+            .iter()
+            .any(|e| matches!(e.node, DarkNode::Blend { .. } | DarkNode::Transition { .. }))
 }
 
 fn trace_linear_from(

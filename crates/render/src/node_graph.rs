@@ -116,6 +116,7 @@ pub(crate) fn eval_item_graph_inner(
         true,
         |track_name| {
             resolve_video_input(
+                doc,
                 track_name,
                 project,
                 seq,

@@ -1,0 +1,141 @@
+{
+  "id": "fx.focus_spotlight_blur",
+  "name": "Focus Spotlight Blur",
+  "category": "Blur & Glow",
+  "pack": "Darkworks Core",
+  "version": "2.0.0",
+  "description": "Giữ nét vùng tâm tròn và làm mờ hậu cảnh xung quanh (Focus Blur)",
+  "aliases": [
+    "focus_blur",
+    "tilt shift",
+    "portrait blur"
+  ],
+  "graph": {
+    "nodes": [
+      {
+        "id": 0,
+        "pos": [
+          60.0,
+          120.0
+        ],
+        "node": {
+          "VideoInput": {
+            "track_name": "Auto"
+          }
+        }
+      },
+      {
+        "id": 1,
+        "pos": [
+          450.0,
+          80.0
+        ],
+        "node": {
+          "BlurSharpen": {
+            "blur_type": "Gaussian",
+            "radius": 24.0,
+            "angle_deg": 0.0,
+            "highlight_boost": 1.0,
+            "threshold": 0.5,
+            "dimensions": "Both",
+            "repeat_edge": true,
+            "bokeh_sides": 0,
+            "center": [
+              0.0,
+              0.0
+            ]
+          }
+        }
+      },
+      {
+        "id": 2,
+        "pos": [
+          450.0,
+          370.0
+        ],
+        "node": {
+          "ShapeGenerator": {
+            "shape_type": "Circle",
+            "size": [
+              780.0,
+              780.0
+            ],
+            "corner_radius": 0.0,
+            "color": [
+              1.0,
+              1.0,
+              1.0,
+              1.0
+            ],
+            "position": [
+              0.0,
+              0.0
+            ],
+            "stroke_width": 0.0,
+            "stroke_color": [
+              1.0,
+              1.0,
+              1.0,
+              1.0
+            ],
+            "feather": 120.0
+          }
+        },
+        "custom_title": "Focus Mask"
+      },
+      {
+        "id": 3,
+        "pos": [
+          840.0,
+          150.0
+        ],
+        "node": {
+          "Blend": {
+            "mode": "Normal",
+            "opacity": 1.0
+          }
+        }
+      },
+      {
+        "id": 4,
+        "pos": [
+          1230.0,
+          150.0
+        ],
+        "node": "Output"
+      }
+    ],
+    "wires": [
+      {
+        "out_node": 0,
+        "out_pin": 0,
+        "in_node": 1,
+        "in_pin": 0
+      },
+      {
+        "out_node": 1,
+        "out_pin": 0,
+        "in_node": 3,
+        "in_pin": 0
+      },
+      {
+        "out_node": 0,
+        "out_pin": 0,
+        "in_node": 3,
+        "in_pin": 1
+      },
+      {
+        "out_node": 2,
+        "out_pin": 0,
+        "in_node": 3,
+        "in_pin": 2
+      },
+      {
+        "out_node": 3,
+        "out_pin": 0,
+        "in_node": 4,
+        "in_pin": 0
+      }
+    ]
+  }
+}

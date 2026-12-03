@@ -22,7 +22,8 @@ pub use compound::{BlackNodeSubgraph, ExposedPin};
 pub use custom_shader::{WgslError, WgslParser, WgslUniform};
 pub use darkworks_node_graph_core::{
     NodeEntry, NodeGraphDoc, NodeGraphPresetDoc, NodeWire, PresetDocError, VisualGroupDoc,
-    chain_node_graphs, ensure_preset_extension, sanitize_preset_filename,
+    chain_node_graphs, chain_node_graphs_with_label, ensure_preset_extension,
+    ensure_preset_visual_group, sanitize_preset_filename,
 };
 pub use doc::{doc_from_snarl, snarl_from_doc};
 pub use evaluator::{DagError, DagEvaluator, DagExecutionPlan, DagStep, EvaluationContext};

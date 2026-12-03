@@ -1,0 +1,168 @@
+{
+  "id": "builtin.spotlight_invert",
+  "name": "Spotlight Invert",
+  "category": "Built-in / FX",
+  "pack": "Darkworks Built-in",
+  "version": "2.0.0",
+  "description": "Vùng tròn đảo âm bản theo mặt nạ Shape",
+  "aliases": [
+    "builtin",
+    "template",
+    "spotlight",
+    "invert"
+  ],
+  "graph": {
+    "nodes": [
+      {
+        "id": 0,
+        "pos": [
+          80.0,
+          80.0
+        ],
+        "node": {
+          "VideoInput": {
+            "track_name": "Auto"
+          }
+        }
+      },
+      {
+        "id": 1,
+        "pos": [
+          80.0,
+          280.0
+        ],
+        "node": {
+          "ShapeGenerator": {
+            "shape_type": "SolidMatte",
+            "size": [
+              1920.0,
+              1080.0
+            ],
+            "corner_radius": 0.0,
+            "color": [
+              1.0,
+              1.0,
+              1.0,
+              1.0
+            ],
+            "position": [
+              0.0,
+              0.0
+            ],
+            "stroke_width": 0.0,
+            "stroke_color": [
+              1.0,
+              1.0,
+              1.0,
+              1.0
+            ],
+            "feather": 0.0
+          }
+        }
+      },
+      {
+        "id": 2,
+        "pos": [
+          80.0,
+          600.0
+        ],
+        "node": {
+          "ShapeGenerator": {
+            "shape_type": "Circle",
+            "size": [
+              400.0,
+              400.0
+            ],
+            "corner_radius": 0.0,
+            "color": [
+              1.0,
+              1.0,
+              1.0,
+              1.0
+            ],
+            "position": [
+              0.0,
+              0.0
+            ],
+            "stroke_width": 0.0,
+            "stroke_color": [
+              1.0,
+              1.0,
+              1.0,
+              1.0
+            ],
+            "feather": 18.0
+          }
+        }
+      },
+      {
+        "id": 3,
+        "pos": [
+          470.0,
+          180.0
+        ],
+        "node": {
+          "Blend": {
+            "mode": "Difference",
+            "opacity": 1.0
+          }
+        }
+      },
+      {
+        "id": 4,
+        "pos": [
+          860.0,
+          180.0
+        ],
+        "node": "Output"
+      }
+    ],
+    "wires": [
+      {
+        "out_node": 0,
+        "out_pin": 0,
+        "in_node": 3,
+        "in_pin": 0
+      },
+      {
+        "out_node": 1,
+        "out_pin": 0,
+        "in_node": 3,
+        "in_pin": 1
+      },
+      {
+        "out_node": 2,
+        "out_pin": 0,
+        "in_node": 3,
+        "in_pin": 2
+      },
+      {
+        "out_node": 3,
+        "out_pin": 0,
+        "in_node": 4,
+        "in_pin": 0
+      }
+    ],
+    "groups": [
+      {
+        "id": 3,
+        "title": "3. SPOTLIGHT INVERT PIPELINE",
+        "min": [
+          45.0,
+          35.0
+        ],
+        "max": [
+          805.0,
+          915.0
+        ],
+        "color_rgba": [
+          30,
+          8,
+          15,
+          30
+        ],
+        "is_locked": false
+      }
+    ]
+  }
+}

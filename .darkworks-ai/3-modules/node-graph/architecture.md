@@ -1,6 +1,6 @@
 # MODULE KIẾN TRÚC: NODE GRAPH & GPU COMPOSITOR (node-graph/architecture.md)
 @crate: `crates/node-graph-core` (L0) + `crates/node-graph` (L5) + `crates/render/src/node_graph.rs` & `nodes/` (L2) + `crates/gpu/src/{node_fx.rs, node_fx.wgsl, custom_wgsl.rs}` (L3)
-@engine: egui_snarl + wgpu + crates/text | @status: 🟡 Hoàn Thành Core `Task 3.9` & Soát Lỗi UX/UI Browser — Phiên Sau Chuyển Effect FilmCraft ➔ Preset Effect
+@engine: egui_snarl + wgpu + crates/text | @status: 🟢 Nghiệm Thu Tầng A (73 Presets, Preset Packs, Auto-Fit Group & Transition FX) — Sẵn Sàng Đợt 2 Tầng B1
 
 ## 1. VAI TRÒ & TRÁCH NHIỆM
 Đây là trái tim đồ họa phân biệt Darkworks với FilmCraft và Premiere truyền thống. Module này thay thế hoàn toàn danh sách tuyến tính `Vec<EffectInstance>` bằng mạng lưới đồ thị có hướng không chu trình (Directed Acyclic Graph - DAG), hỗ trợ các container đóng gói (Black Node), trạm tự động hóa quy trình (Action Node), công cụ tổ chức canvas ComfyUI Style, và khả năng mở rộng vô hạn qua Code Node (Custom WGSL JIT Shader).
@@ -44,7 +44,8 @@
 
 - **Tổ Chức Canvas ComfyUI Style & Visual Groups (Backdrop Boxes):**
   - Cấu trúc `VisualGroup`: Lưu id, title, min/max tọa độ, mã màu RGBA, và cờ trạng thái `is_locked`.
-  - Các hàm tiện ích: `header_rect()` (thanh tiêu đề kéo thả 30px trên cùng), `resize_rect()` (tay cầm góc dưới phải 20x20px), `contains_node()` (kiểm tra node thuộc vùng nhóm), `default_color(idx)` (xoay vòng bảng màu 6 màu ComfyUI dịu mắt), `auto_fit()` (tự động co/dãn khung ôm khít các Node con), `toggle_lock()` (khóa/mở khóa vị trí chống kéo lệch).
+  - Các hàm tiện ích: `header_rect()` (thanh tiêu đề kéo thả 30px trên cùng), `resize_rect()` (tay cầm góc dưới phải 20x20px), `contains_node()` (kiểm tra node thuộc vùng nhóm), `default_color(idx)` (xoay vòng bảng màu 6 màu ComfyUI dịu mắt), `auto_fit()` / `fit_exact_rects()` (tự động co/dãn khung ôm khít các Node con dùng `Rect` Graph-Space thực tế thu thập qua `DarkworksViewer::final_node_rect` trong `viewer.rs` & `node_rects` trong `node_graph.rs`), `toggle_lock()` (khóa/mở khóa vị trí chống kéo lệch).
+  - Tự động bọc Visual Group khi nạp/nối Preset: `ensure_preset_visual_group` & `chain_node_graphs_with_label` (`crates/node-graph-core/src/preset.rs`) tự tạo `VisualGroupDoc` mang tên Preset (xoay vòng 6 màu ComfyUI khi `Chain`) cho mọi Preset chưa có `groups`, kết hợp `apply_pending_group_fits` (`node_graph_groups.rs`) căn lại theo kích thước thật ngay sau frame đầu tiên.
   - Phím tắt `Ctrl + G`: Tự động tính Bounding Box bao quanh các Node đang chọn (+35px padding) và tạo Visual Group mới kèm tên mặc định `Group {N}`.
   - Phím tắt `Ctrl + Shift + G`: Rã nhóm nhanh (hủy khung nhóm nhưng giữ nguyên toàn bộ Node và dây nối bên trong).
   - Tương tác kéo thả trên Canvas: Nhấp kéo Header Bar di chuyển đồng bộ cả Group và toàn bộ Node thành viên bên trong; kéo Resize Grip góc dưới phải mở rộng/thu hẹp khung Group mà không dịch chuyển node. Khóa panning nền canvas khi đang kéo group.
@@ -57,16 +58,16 @@
   - Lộ trình mở rộng chi tiết xem tại `visual_group_ux_specs.md`.
 
 - **Phân Hệ Lưu / Xuất / Nhập `.preset.json` (`crates/node-graph-core/src/preset.rs` & `crates/ui-egui/src/panels/node_graph_presets.rs`):**
-  - `NodeGraphPresetDoc`: Lưu metadata (`name`, `category`, `version`, `description`) + trọn vẹn `NodeGraphDoc` (`nodes`, `pos`, `custom_title`, `wires`, `groups`), giữ tương thích ngược preset cũ.
-  - Thư mục User Presets dùng chung mọi project tại `<data_dir>/Node Presets/`.
+  - `NodeGraphPresetDoc`: Lưu metadata (`id`, `name`, `category`, `pack`, `version`, `description`, `aliases`) + trọn vẹn `NodeGraphDoc` (`nodes`, `pos`, `custom_title`, `wires`, `groups`), giữ tương thích ngược preset cũ.
+  - Thư mục User Presets & Packs dùng chung mọi project tại `<data_dir>/Node Presets/`: `scan_user_presets_recursive` quét đệ quy các thư mục con (ví dụ `TikTok Pack/*.preset.json`), tự nhận tên thư mục làm `pack` nếu chưa khai báo, và xóa an toàn qua `delete_user_preset_by_id` (`user:<rel_path>`).
   - Hỗ trợ `chain_node_graphs` cho 2 chế độ áp Preset: **Thay thế (Replace)** hoặc **Nối tiếp trước `Final Output` (Chain)**.
-  - Toolbar `Node Graph` dùng `📚 Gallery` + menu gọn `💾 Preset` (`render_preset_actions_menu`: Save, Export, Import, mở thư mục, quét lại); bỏ menu `📂 Load Preset` trùng lặp. Hỗ trợ xóa User Preset an toàn qua `delete_user_preset_by_id`.
+  - Toolbar `Node Graph` dùng `📚 Gallery` + menu gọn `💾 Preset` (`render_preset_actions_menu`: Save, Export, Import, mở thư mục, quét lại); bỏ menu `📂 Load Preset` trùng lặp.
 - **Node & Preset Library Browser, Quick Search & Thumbnail Parity (`Task 3.9`):**
   - **18/18 `lumetri_presets` ➔ `DarkNode::ColorGrade` (CPU + GPU):** Mở rộng `ColorGrade` (`#[serde(default)]` tương thích ngược) thêm `look`, `look_intensity`, `wheel_shadows/midtones/highlights`, `curve_luma/red/green/blue`, và 2 Compute ops `NodeFxOp::ColorLookWheels` + `ColorCurve1D` trong `node_fx.wgsl` (`631d`).
-  - **Catalog L0 (`crates/node-graph-core`):** `preset_library.rs` (`202d`, `PresetSource`, `LibraryCategory`, `PresetCatalogEntry`, bộ lọc tìm kiếm + alias FilmCraft), `preset_catalog_color.rs` (`289d`, 18 ColorLook presets), `preset_catalog_fx.rs` (`411d`, Micro-Presets thay Video Effects/Transitions).
-  - **Renderer Thumbnail Thống Nhất (`crates/render/src/nodes/preview.rs`, `126d`):** `preview_node_graph_thumbnail(doc, w, h)` tận dụng `lumetri_presets::preview_image(w, h)` làm đầu vào `VideoInput` và giả lập giá trị mẫu cho `TimeDriver` / `AudioReactor`.
-  - **Engine Apply/Chain (`crates/engine/src/node_graph_presets.rs`, `147d`):** Lệnh `nodeGraph.applyPresetToClip` hỗ trợ `chain` (`true/false`) và Undo/Redo `Ctrl+Z`.
-  - **UI Responsive Library, Pop-out Gallery & Quick Search (`crates/ui-egui/src/panels/`):** `node_graph_browser.rs` (`645d`, `PanelKind::NodeLibrary` hẹp 1 cột `< 480px` / rộng 2 vùng chia `Rect` tường minh qua `render_sidebar_and_grid` + tự cân cột trong `render_virtual_grid`, Pop-out Gallery Virtual Scroll `ScrollArea::show_rows`, `🗑 Xóa khỏi thư viện` cho `PresetSource::User`), `node_graph_thumb_cache.rs` (`251d`, lazy render tối đa 2 thumb/frame, PNG disk cache `<data_dir>/Node Presets/.cache/`, `node_preset_prefs.json`, dùng `collect_all_presets_with_state` khi đang giữ khóa `NodeGraphState` để tránh tự deadlock), `node_graph_quick_search.rs` (`365d`, bấm `Tab` trên Canvas tìm cả 18 Atomic Nodes lẫn Presets), và `DragPayload` thả Preset trực tiếp lên Canvas hoặc Clip Timeline (`timeline/interact.rs`).
+  - **Catalog JSON L0 (`assets/presets/` + `crates/node-graph-core/build.rs`):** Toàn bộ `73` System Presets (`5` Built-in + `18` ColorLook + `50` Micro-FX & Transitions gồm cả bộ Tầng A) lưu dưới dạng từng file `.preset.json` độc lập trong `assets/presets/<category>/` và nhúng lúc biên dịch qua `build.rs` (`59d`) + `preset_library.rs` (`270d`, hỗ trợ `matches_query` theo tên, tag, pack, alias FilmCraft cũ). `preset_catalog_color.rs` (`9d`), `preset_catalog_fx.rs` (`9d`) và `crates/node-graph/src/preset.rs` (`109d`) chỉ còn làm bộ lọc/wrapper gọn nhẹ.
+  - **Renderer & `Transition` Input Routing (`crates/render/src/node_graph.rs`, `nodes/signals.rs`, `nodes/gpu_plan.rs`):** `preview_node_graph_thumbnail` (`preview.rs`, `126d`) dựng ảnh thumbnail thống nhất từ `lumetri_presets::preview_image(w, h)`. `resolve_video_input` (`signals.rs`, `678d`) bỏ fallback `.or(clip_image)` ở `All Below`, tách riêng `V1`/`V2` khi `FX Clip` dùng đồ thị 2 đầu vào (`All Below` + `Auto`, như `Transition`), giữ `Auto` fallback sang `below_image` cho filter 1 đầu vào, và `graph_replaces_below` (`gpu_plan.rs`, `392d`) hỗ trợ cả `DarkNode::Transition`.
+  - **Engine Apply/Chain (`crates/engine/src/node_graph_presets.rs`, `152d`):** Lệnh `nodeGraph.applyPresetToClip` hỗ trợ `chain` (`true/false`), tự bọc Visual Group qua `ensure_preset_visual_group` / `chain_node_graphs_with_label` và Undo/Redo `Ctrl+Z`.
+  - **UI Responsive Library, Pop-out Gallery & Quick Search (`crates/ui-egui/src/panels/`):** `node_graph_browser.rs` (`645d`, `PanelKind::NodeLibrary` hẹp 1 cột `< 480px` / rộng 2 vùng chia `Rect` tường minh qua `render_sidebar_and_grid` + tự cân cột trong `render_virtual_grid`, Pop-out Gallery Virtual Scroll `ScrollArea::show_rows`, `🗑 Xóa khỏi thư viện` cho `PresetSource::User`), `node_graph_thumb_cache.rs` (`210d`, lazy render tối đa 2 thumb/frame, PNG disk cache `<data_dir>/Node Presets/.cache/`, `node_preset_prefs.json`, dùng `collect_all_presets_with_state` khi đang giữ khóa `NodeGraphState` để tránh tự deadlock), `node_graph_quick_search.rs` (`365d`, bấm `Tab` trên Canvas tìm cả 18 Atomic Nodes lẫn Presets), và `DragPayload` thả Preset trực tiếp lên Canvas hoặc Clip Timeline (`timeline/interact.rs`).
 - **Bố Cục UI & Render Nodes (`node_controls.rs`, `crates/render/src/`):**
   - `render_node_body` dùng `ui.vertical` (`set_max_width(210.0)`) khắc phục triệt để xung đột `Layout::left_to_right` của `egui_snarl`.
   - FX Clip (`AdjustmentLayer`) trong `crates/render/src/lib.rs` phân biệt đồ thị có `VideoInput` (`canvas.set(adj)`) và đồ thị overlay không có `VideoInput` (`blend::composite` đè lên `below`).
@@ -78,13 +79,14 @@
 
 ## 3. CẤU TRÚC PHÂN TẦNG SOURCE CODE
 ```text
-crates/node-graph-core/    # Layer 0 (không egui): doc.rs, evaluator.rs, node.rs, node_fx_types.rs, preset.rs (607d), preset_library.rs (202d), preset_catalog_color.rs (289d), preset_catalog_fx.rs (411d), wgsl_parser.rs
-crates/node-graph/         # Layer 5 (egui_snarl UI): doc.rs, node_controls.rs, node_controls_fx.rs, viewer.rs, preset.rs, history.rs, group.rs
+crates/node-graph-core/    # Layer 0 (không egui): build.rs (59d), doc.rs, evaluator.rs, node.rs, node_fx_types.rs, preset.rs (540d), preset_tests.rs (194d), preset_library.rs (270d), preset_catalog_color.rs (9d), preset_catalog_fx.rs (9d), wgsl_parser.rs
+assets/presets/            # 73 System Presets (.preset.json): builtin/, color-grade/, color-fx/, blur-glow/, distort-stylize/, keyer-matte/, transform-motion/, overlay-text/, transitions/, audio-fx/
+crates/node-graph/         # Layer 5 (egui_snarl UI): doc.rs, node_controls.rs, node_controls_fx.rs, viewer.rs (618d), preset.rs (109d), history.rs, group.rs (210d)
 crates/render/src/
-├── node_graph.rs          # DAG execution dispatcher (đường đa nhánh / Garbage Matte / Matte Out / clip_duration_sec)
-├── node_graph_tests.rs    # Unit tests cho eval_item_graph, AudioReactor & Transition parity
+├── node_graph.rs          # DAG execution dispatcher (530d)
+├── node_graph_tests.rs    # Unit tests (569d — gồm Linear Wipe single clip & FX overlay)
 └── nodes/
-    ├── gpu_plan.rs        # Graph planner/scheduler: Apply to Clip, Single-wired Blend, Blend(V1/All Below), AdjustmentLayer
+    ├── gpu_plan.rs        # Graph planner/scheduler (392d)
     ├── gpu_plan_tests.rs  # Unit tests cho GPU planner
     ├── preview.rs         # preview_node_graph_thumbnail thống nhất cho Preset Browser (126d)
     ├── node_fx_ops.rs     # NodeFxOp + CPU parity (gồm ResampleArea, ColorLookWheels, ColorCurve1D)
@@ -92,8 +94,8 @@ crates/render/src/
     ├── color.rs           # ColorGrade (18/18 Lumetri) & Keyer (CPU + push_*_gpu_op)
     ├── blur_distort.rs    # BlurSharpen & DistortLens (CPU + push_*_gpu_ops)
     ├── transform_blend.rs # Transform2D (Resample/ResampleArea/Skew), CropMask, Blend, Transition -> FilmCraft apply_scaled
-    └── shape.rs / text.rs / signals.rs
+    └── shape.rs / text.rs / signals.rs (678d)
 crates/gpu/src/            # node_fx.rs (218d) + node_fx.wgsl (631d), fx.rs + fx.wgsl, custom_wgsl.rs
-crates/engine/src/node_graph.rs & node_graph_presets.rs (147d) # Lệnh Session::execute (nodeGraph.*, nodeGraph.applyPresetToClip)
-crates/ui-egui/src/panels/ # node_graph.rs (648d), node_graph_browser.rs (645d), node_graph_thumb_cache.rs (251d), node_graph_quick_search.rs (365d), node_graph_bridge.rs (401d), node_graph_presets.rs (461d), monitor.rs (Shared Eyedropper)
+crates/engine/src/node_graph.rs & node_graph_presets.rs (152d) # Lệnh Session::execute (nodeGraph.*, nodeGraph.applyPresetToClip)
+crates/ui-egui/src/panels/ # node_graph.rs (635d), node_graph_groups.rs (495d), node_graph_browser.rs (645d), node_graph_thumb_cache.rs (210d), node_graph_quick_search.rs (365d), node_graph_bridge.rs (401d), node_graph_presets.rs (518d), monitor.rs (Shared Eyedropper)
 ```

@@ -1,22 +1,27 @@
 //! Thư viện Preset & Catalog chuẩn L0 (không phụ thuộc `egui`) cho Darkworks Node Graph.
+//!
+//! Toàn bộ System Presets được lưu thành từng file `.preset.json` độc lập trong `assets/presets/`
+//! và nhúng tự động lúc biên dịch qua `build.rs` để tránh phình file Rust và dễ mở rộng gói Preset.
+
+use std::sync::OnceLock;
 
 use serde::{Deserialize, Serialize};
 
-use crate::doc::{NodeEntry, NodeGraphDoc, NodeWire};
-use crate::node::DarkNode;
-pub use crate::preset_catalog_color::color_grade_presets;
-pub use crate::preset_catalog_fx::micro_fx_presets;
+use crate::doc::NodeGraphDoc;
+use crate::preset::NodeGraphPresetDoc;
+
+include!(concat!(env!("OUT_DIR"), "/embedded_presets.rs"));
 
 /// Nguồn gốc của một mục trong Thư viện Preset.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum PresetSource {
-    /// 5 Preset mẫu phức hợp dựng sẵn.
+    /// Preset mẫu phức hợp dựng sẵn (`assets/presets/builtin/`).
     Builtin,
-    /// 18 Color Grade Presets chuyển đổi từ FilmCraft `lumetri_presets`.
+    /// 18 Color Grade Presets chuyển đổi từ FilmCraft `lumetri_presets` (`assets/presets/color-grade/`).
     ColorLook,
-    /// Micro-Presets đóng gói 1–2 Atomic Nodes thay thế Video Effects & Transitions cũ.
+    /// Micro-Presets đóng gói Atomic Nodes thay thế Video Effects & Transitions cũ.
     MicroFx,
-    /// Preset do người dùng lưu trong `<data_dir>/Node Presets/*.preset.json`.
+    /// Preset hoặc Pack thương mại do người dùng cài trong `<data_dir>/Node Presets/`.
     User,
 }
 
@@ -92,6 +97,7 @@ pub struct PresetCatalogEntry {
     pub id: String,
     pub name: String,
     pub category: String,
+    pub pack: String,
     pub source: PresetSource,
     pub description: String,
     pub aliases: Vec<String>,
@@ -99,7 +105,7 @@ pub struct PresetCatalogEntry {
 }
 
 impl PresetCatalogEntry {
-    /// Kiểm tra entry có khớp truy vấn tìm kiếm (tên, category, mô tả hoặc alias FilmCraft cũ).
+    /// Kiểm tra entry có khớp truy vấn tìm kiếm (tên, category, pack, mô tả hoặc alias FilmCraft cũ).
     #[must_use]
     pub fn matches_query(&self, query: &str) -> bool {
         let q = query.trim().to_ascii_lowercase();
@@ -109,6 +115,7 @@ impl PresetCatalogEntry {
         q.split_whitespace().all(|term| {
             self.name.to_ascii_lowercase().contains(term)
                 || self.category.to_ascii_lowercase().contains(term)
+                || self.pack.to_ascii_lowercase().contains(term)
                 || self.description.to_ascii_lowercase().contains(term)
                 || self
                     .aliases
@@ -133,7 +140,9 @@ impl PresetCatalogEntry {
                 c.contains("distort") || c.contains("stylize") || c.contains("lens")
             }
             LibraryCategory::KeyerMatte => c.contains("keyer") || c.contains("matte"),
-            LibraryCategory::TransformMotion => c.contains("transform") || c.contains("motion"),
+            LibraryCategory::TransformMotion => {
+                c.contains("transform") || c.contains("motion") || c.contains("crop")
+            }
             LibraryCategory::OverlayText => {
                 c.contains("overlay") || c.contains("text") || c.contains("graphic")
             }
@@ -143,25 +152,74 @@ impl PresetCatalogEntry {
     }
 }
 
-/// Tạo đồ thị 1 hiệu ứng tuyến tính chuẩn: `VideoInput("Auto") -> fx_node -> Output`.
-pub(crate) fn single_filter_doc(fx_node: DarkNode) -> NodeGraphDoc {
-    NodeGraphDoc {
-        nodes: vec![
-            NodeEntry {
-                id: 0,
-                pos: [60.0, 140.0],
-                node: DarkNode::VideoInput { track_name: "Auto".to_string() },
-                custom_title: None,
-            },
-            NodeEntry { id: 1, pos: [330.0, 140.0], node: fx_node, custom_title: None },
-            NodeEntry { id: 2, pos: [620.0, 140.0], node: DarkNode::Output, custom_title: None },
-        ],
-        wires: vec![
-            NodeWire { out_node: 0, out_pin: 0, in_node: 1, in_pin: 0 },
-            NodeWire { out_node: 1, out_pin: 0, in_node: 2, in_pin: 0 },
-        ],
-        groups: Vec::new(),
+fn source_from_rel_path(rel: &str) -> PresetSource {
+    if rel.starts_with("builtin/") {
+        PresetSource::Builtin
+    } else if rel.starts_with("color-grade/") {
+        PresetSource::ColorLook
+    } else {
+        PresetSource::MicroFx
     }
+}
+
+fn load_embedded_catalog() -> Vec<PresetCatalogEntry> {
+    let mut entries = Vec::with_capacity(EMBEDDED_PRESETS.len());
+    for &(rel, json_src) in EMBEDDED_PRESETS {
+        let Ok(parsed) = NodeGraphPresetDoc::from_json_str(json_src) else {
+            continue;
+        };
+        let fallback_id = rel
+            .strip_suffix(".preset.json")
+            .unwrap_or(rel)
+            .replace('/', ".");
+        let id = if parsed.id.trim().is_empty() {
+            fallback_id
+        } else {
+            parsed.id
+        };
+        entries.push(PresetCatalogEntry {
+            id,
+            name: parsed.name,
+            category: parsed.category,
+            pack: parsed.pack,
+            source: source_from_rel_path(rel),
+            description: parsed.description,
+            aliases: parsed.aliases,
+            doc: parsed.graph,
+        });
+    }
+    entries
+}
+
+fn cached_embedded() -> &'static [PresetCatalogEntry] {
+    static CACHE: OnceLock<Vec<PresetCatalogEntry>> = OnceLock::new();
+    CACHE.get_or_init(load_embedded_catalog)
+}
+
+pub(crate) fn presets_by_source(source: PresetSource) -> Vec<PresetCatalogEntry> {
+    cached_embedded()
+        .iter()
+        .filter(|e| e.source == source)
+        .cloned()
+        .collect()
+}
+
+/// Trả về các Preset mẫu phức hợp (`assets/presets/builtin/*.preset.json`).
+#[must_use]
+pub fn builtin_presets() -> Vec<PresetCatalogEntry> {
+    presets_by_source(PresetSource::Builtin)
+}
+
+/// Trả về toàn bộ Preset Color Grade (`assets/presets/color-grade/*.preset.json`).
+#[must_use]
+pub fn color_grade_presets() -> Vec<PresetCatalogEntry> {
+    presets_by_source(PresetSource::ColorLook)
+}
+
+/// Trả về toàn bộ Micro-Presets FX (`assets/presets/<category>/*.preset.json`).
+#[must_use]
+pub fn micro_fx_presets() -> Vec<PresetCatalogEntry> {
+    presets_by_source(PresetSource::MicroFx)
 }
 
 /// Trả về tất cả Preset hệ thống (`ColorGrade 18/18` + `Micro-FX`).
@@ -178,12 +236,22 @@ mod tests {
     use crate::evaluator::DagEvaluator;
 
     #[test]
-    fn color_presets_cover_all_18_and_validate_dag() {
-        let color = color_grade_presets();
-        assert_eq!(color.len(), 18, "phải có đủ 18/18 Color Grade presets");
-        for entry in system_presets() {
+    fn all_embedded_presets_parse_and_validate_dag() {
+        let all_embedded = cached_embedded();
+        assert_eq!(
+            all_embedded.len(),
+            EMBEDDED_PRESETS.len(),
+            "Mọi file .preset.json trong assets/presets phải parse thành công"
+        );
+        assert_eq!(builtin_presets().len(), 5, "Phải có 5 Built-in presets");
+        assert_eq!(color_grade_presets().len(), 18, "Phải có đủ 18/18 Color Grade presets");
+        assert!(!micro_fx_presets().is_empty());
+
+        let mut ids = std::collections::HashSet::new();
+        for entry in all_embedded {
+            assert!(ids.insert(entry.id.clone()), "Trùng ID preset: {}", entry.id);
             let plan = DagEvaluator::build_execution_plan(&entry.doc);
-            assert!(plan.is_ok(), "preset '{}' bị lỗi DAG: {:?}", entry.name, plan.err());
+            assert!(plan.is_ok(), "Preset '{}' bị lỗi DAG: {:?}", entry.name, plan.err());
         }
     }
 
