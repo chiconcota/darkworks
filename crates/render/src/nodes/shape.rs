@@ -1,9 +1,10 @@
-//! Xử lý kết xuất vector cho `ShapeGenerator` Node (hỗ trợ Position, Stroke & Feather Soft Mask).
+//! Xử lý kết xuất vector & dải chuyển sắc cho `ShapeGenerator` Node (Position, Stroke, Feather, Linear/Radial/4-Color Gradient).
 
 use darkworks_node_graph_core::ShapeType;
 use filmcraft_text::raster::{Path, fill};
+use rayon::prelude::*;
 
-use crate::effects::gaussian_boxes;
+use crate::effects::{dec, gaussian_boxes};
 use crate::gpufx::FxOp;
 use crate::graphics::{bounded_raster_size, paint_mask, premul_linear};
 use crate::image::Image;
@@ -18,6 +19,11 @@ pub(crate) fn render_shape(
     stroke_width: f32,
     stroke_color: [f32; 4],
     feather: f32,
+    color_2: [f32; 4],
+    color_3: [f32; 4],
+    color_4: [f32; 4],
+    gradient_angle: f32,
+    gradient_midpoint: f32,
     w: usize,
     h: usize,
     scale_xy: (f32, f32),
@@ -25,6 +31,26 @@ pub(crate) fn render_shape(
     let linear_col = premul_linear(color);
     if matches!(shape_type, ShapeType::SolidMatte) {
         return Image::filled(w, h, linear_col);
+    }
+    if matches!(
+        shape_type,
+        ShapeType::LinearGradient | ShapeType::RadialGradient | ShapeType::FourColorGradient
+    ) {
+        return render_gradient(
+            shape_type,
+            size,
+            color,
+            color_2,
+            color_3,
+            color_4,
+            position,
+            gradient_angle,
+            gradient_midpoint,
+            feather,
+            w,
+            h,
+            scale_xy,
+        );
     }
     let mut img = Image::new(w, h);
     let sw = (size[0].abs() * scale_xy.0).max(1.0);
@@ -42,8 +68,16 @@ pub(crate) fn render_shape(
             y1 + extra,
             (corner_radius * scale_xy.0.min(scale_xy.1) + extra).max(0.0),
         ),
-        ShapeType::Circle => Path::ellipse(cx, cy, (sw * 0.5 + extra).max(0.5), (sh * 0.5 + extra).max(0.5)),
-        ShapeType::SolidMatte => Path::rect(0.0, 0.0, w as f32, h as f32),
+        ShapeType::Circle => Path::ellipse(
+            cx,
+            cy,
+            (sw * 0.5 + extra).max(0.5),
+            (sh * 0.5 + extra).max(0.5),
+        ),
+        ShapeType::SolidMatte
+        | ShapeType::LinearGradient
+        | ShapeType::RadialGradient
+        | ShapeType::FourColorGradient => Path::rect(0.0, 0.0, w as f32, h as f32),
     };
 
     let stroke_px = (stroke_width * scale_xy.0.min(scale_xy.1)).max(0.0);
@@ -54,6 +88,85 @@ pub(crate) fn render_shape(
 
     let inner = make_path(0.0);
     paint_path(&mut img, &inner, linear_col, w, h);
+
+    let f_px = (feather * scale_xy.0.min(scale_xy.1)).max(0.0);
+    if f_px > 0.3 {
+        let (rx, ry) = gaussian_boxes(w, h, f_px, f_px);
+        FxOp::Gaussian { rx, ry, repeat: false }.apply(&mut img);
+    }
+    img
+}
+
+#[allow(clippy::too_many_arguments)]
+fn render_gradient(
+    shape_type: ShapeType,
+    size: [f32; 2],
+    c1: [f32; 4],
+    c2: [f32; 4],
+    c3: [f32; 4],
+    c4: [f32; 4],
+    position: [f32; 2],
+    angle_deg: f32,
+    midpoint: f32,
+    feather: f32,
+    w: usize,
+    h: usize,
+    scale_xy: (f32, f32),
+) -> Image {
+    let mut img = Image::new(w, h);
+    if w == 0 || h == 0 {
+        return img;
+    }
+    let wf = w as f32;
+    let hf = h as f32;
+    let cx = wf * 0.5 + position[0] * scale_xy.0;
+    let cy = hf * 0.5 + position[1] * scale_xy.1;
+    let sw = if size[0] > 1.0 { size[0] * scale_xy.0 } else { wf };
+    let sh = if size[1] > 1.0 { size[1] * scale_xy.1 } else { hf };
+    let rad = angle_deg.to_radians();
+    let (dx, dy) = (rad.cos(), rad.sin());
+    let span = ((dx * sw).abs() + (dy * sh).abs()).max(1.0);
+    let mid = midpoint.clamp(0.05, 0.95);
+    let gamma = 0.5f32.ln() / mid.ln();
+    let rad_max = (sw * 0.5).hypot(sh * 0.5).max(1.0);
+    let pts = [
+        (cx - sw * 0.25, cy - sh * 0.25),
+        (cx + sw * 0.25, cy - sh * 0.25),
+        (cx - sw * 0.25, cy + sh * 0.25),
+        (cx + sw * 0.25, cy + sh * 0.25),
+    ];
+    let cs = [c1, c2, c3, c4];
+    let blend_exp = 1.5f32;
+
+    img.px.par_chunks_mut(w * 4).enumerate().for_each(|(y, row)| {
+        let py = y as f32 + 0.5;
+        for x in 0..w {
+            let px = x as f32 + 0.5;
+            let (srgb, a) = if matches!(shape_type, ShapeType::FourColorGradient) {
+                let mut acc = [0.0f32; 4];
+                let mut wsum = 0.0f32;
+                for (i, p) in pts.iter().enumerate() {
+                    let d = (px - p.0).hypot(py - p.1).max(1.0);
+                    let wgt = 1.0 / d.powf(blend_exp);
+                    for k in 0..4 {
+                        acc[k] += cs[i][k] * wgt;
+                    }
+                    wsum += wgt;
+                }
+                ([acc[0] / wsum, acc[1] / wsum, acc[2] / wsum], (acc[3] / wsum).clamp(0.0, 1.0))
+            } else {
+                let t = match shape_type {
+                    ShapeType::RadialGradient => ((px - cx).hypot(py - cy) / rad_max).clamp(0.0, 1.0),
+                    _ => (((px - cx) * dx + (py - cy) * dy) / span + 0.5).clamp(0.0, 1.0),
+                };
+                let t = t.powf(gamma);
+                let mix = |u: f32, v: f32| u + (v - u) * t;
+                ([mix(c1[0], c2[0]), mix(c1[1], c2[1]), mix(c1[2], c2[2])], mix(c1[3], c2[3]).clamp(0.0, 1.0))
+            };
+            let lin = dec(srgb);
+            row[x * 4..x * 4 + 4].copy_from_slice(&[lin[0] * a, lin[1] * a, lin[2] * a, a]);
+        }
+    });
 
     let f_px = (feather * scale_xy.0.min(scale_xy.1)).max(0.0);
     if f_px > 0.3 {

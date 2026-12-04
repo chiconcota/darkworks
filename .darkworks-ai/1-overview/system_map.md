@@ -51,34 +51,44 @@
 
 ---
 
-## 3. CẤU TRÚC PHÂN TẦNG CARGO WORKSPACE
+## 3. CẤU TRÚC PHÂN TẦNG CARGO WORKSPACE & QUY CHUẨN `1 MAIN + 1 FOLDER`
 
 ```text
 darkworks/
-├── Cargo.toml                       # Cargo Workspace Root
+├── Cargo.toml                       # Cargo Workspace Root (33+ crates kế thừa FilmCraft + crates Darkworks)
 ├── AGENTS.md                        # Quy chế & Chỉ dẫn vận hành cho AI Agent
 ├── .agents/                         # Buồng lái AI Agent (Rules, Skills, Workflows, Harness)
-│   ├── harness/                     # Công cụ kiểm toán offline (audit, lint, sync)
-│   ├── rules/                       # Thiết quân luật kỹ thuật
-│   ├── skills/                      # Cẩm nang kỹ năng tác vụ chuẩn
-│   └── workflows/                   # Kịch bản ca kíp (start_session, end_session, debug)
-├── .darkworks-ai/                   # Tủ hồ sơ bộ nhớ & tài liệu dự án
-│   ├── 1-overview/                  # [Tập tin này] Bản đồ hệ thống, Brief & Roadmap
-│   ├── 2-memory/                    # Checkpoint ca kíp, Quyết định cốt lõi (decision-log)
-│   └── 3-modules/                 # Tài liệu chi tiết các phân hệ kiến trúc
-├── crates/                          # Các Crate phân mảnh (Modular Architecture)
-│   ├── schema/                      # Định nghĩa cấu trúc dữ liệu: project.json, preset.json, ClipSlice
-│   ├── media/                       # Lõi giải mã video phần cứng, Ring-buffer cache, audio peak
-│   ├── node-graph/                  # Hệ thống DAG Node Graph, biên dịch WGSL Shader, preset loader
-│   ├── canvas-renderer/             # Vello + Cosmic-text: Generator Node vẽ Text/Karaoke/Vector
-│   ├── automation/                  # MCP Server (rmcp), CLI dispatcher (Session::execute)
-│   ├── ai-workers/                  # Background worker chạy Silero VAD, Whisper/Moonshine ONNX
-│   ├── plugin-host/                 # Nhúng mlua hỗ trợ Lua script addons
-│   └── ui/                          # 4 khu vực giao diện egui: Source Bin, Viewport, Inspector, Timeline
+│   ├── harness/                     # Công cụ kiểm toán offline (audit.py, drive_feature.py, run_e2e_audit.py)
+│   ├── rules/                       # Thiết quân luật kỹ thuật (improve.md, rust-architect.md, scope-*.md)
+│   ├── skills/ & workflows/         # Kịch bản ca kíp (start_session, end_session, debug-workflow)
+├── .darkworks-ai/                   # Tủ hồ sơ bộ nhớ 3 ngăn kéo (1-overview, 2-memory, 3-modules)
+├── apps/
+│   ├── darkworks/                   # Desktop NLE chính (egui + wgpu)
+│   └── darkworks-cli/               # Headless CLI & MCP Server
+├── crates/                          # Phân tầng L0 -> L5 (kiểm tra bằng `cargo xtask layers`)
+│   ├── node-graph-core/             # L0 Thuần dữ liệu (không egui): node.rs (+ node_methods.rs), doc.rs, evaluator.rs, preset*.rs, build.rs
+│   ├── project/, time/, frame/, media/, edit/, audio-dsp/, captions/, codecs/, export/, platform/
+│   ├── render/src/                  # L2-L3 Compositor: node_graph.rs, nodes.rs + nodes/ (color, blur_distort, video_input, audio_signals, signals, gpu_plan...)
+│   ├── gpu/                         # L3 Compute Shaders: build.rs, src/fx.rs, src/node_fx.wgsl (main) + src/node_fx/*.wgsl (common, keyer, color, distort...)
+│   ├── engine/                      # L4 Session::execute & Undo/Redo CoW (`node_graph.rs`, `node_graph_presets.rs`)
+│   ├── node-graph/                  # L5 egui_snarl UI: viewer.rs, group.rs, history.rs, node_controls*.rs
+│   └── ui-egui/src/panels/          # L5 Giao diện 4 phân vùng (Source Bin, Monitor, Node Graph/Library, Timeline)
 └── assets/
-    ├── presets/                     # Kho preset JSON (Text Glow, Audio React Zoom, Karaoke...)
-    └── addons/                      # Script Lua tự động hóa (Auto Cut Silence, Auto Subtitle...)
+    ├── presets/                     # Kho System `.preset.json` phân theo nhóm (tự quét qua `node-graph-core/build.rs`)
+    └── branding/ & app-icon/        # Bộ nhận diện thương hiệu Darkworks
 ```
+
+### 3.1. Quy Chuẩn Tổ Chức Module Mở Rộng ("1 File Main + 1 Folder Theo Nhóm")
+Để mọi phân hệ mở rộng không bị phình chạm trần `700` dòng hoặc sinh file rời rạc, các module đa nhóm tuân theo mẫu thống nhất: **`<ten>.rs` / `<ten>.wgsl` (file main mỏng chỉ điều phối) + thư mục `<ten>/` chứa từng nhóm chuyên biệt** (khi mở rộng chỉ cần thêm file vào folder):
+
+| Phân hệ | File Main (Điều phối) | Folder Theo Nhóm | Trạng thái |
+| :--- | :--- | :--- | :---: |
+| **Kho Preset Dữ liệu** | `crates/node-graph-core/build.rs` + `preset_library.rs` | `assets/presets/<category>/*.preset.json` *(tự quét đệ quy)* | 🟢 Đã áp dụng |
+| **Render Node Execution** | `crates/render/src/nodes.rs` | `crates/render/src/nodes/` (`color`, `blur_distort`, `video_input`, `audio_signals`, `signals`, `shape`, `text`, `transform_blend`, `gpu_plan`...) | 🟢 Đã áp dụng |
+| **GPU Node Compute Shaders** | `crates/gpu/build.rs` + `src/node_fx.wgsl` | `crates/gpu/src/node_fx/` (`common.wgsl`, `keyer.wgsl`, `color.wgsl`, `distort.wgsl`, `stylize.wgsl` — `build.rs` tự quét `*.wgsl` và sinh `dispatch_node_fx_groups`) | 🟢 Đã áp dụng |
+| **Node Inspector Controls** | `crates/node-graph/src/node_controls.rs` | `crates/node-graph/src/node_controls/` (`generators`, `color_keyer`, `blur_distort`, `transform_crop_blend`, `transition`) | 🟢 Đã áp dụng |
+| **Node Graph UI / Engine / `node_fx_ops`** | `panels/node_graph.rs`, `engine/src/node_graph.rs`, `nodes/node_fx_ops.rs` | Folder con `<ten>/` tương ứng *(gom dần khi chạm tới ở Tầng B / Phase 4–5)* | 🟡 Quy hoạch cuốn chiếu |
+| **Phân hệ mới Phase 4–5** | `canvas.rs`, `workflow.rs`, `mcp.rs` | `canvas/`, `workflow/` (+ `assets/workflows/`), `mcp/` *(dựng đúng mẫu ngay từ đầu)* | ⚪ Phase 4–5 |
 
 ---
 
@@ -91,7 +101,7 @@ darkworks/
 | **User Interface (4 Panels)** | 🟢 Hoàn Thành | `crates/ui`: Bố cục 4 phân vùng (Bin, Viewport, Inspector, Timeline) 60fps + Video Viewport. | Hoàn thiện phím tắt và phóng to Timeline. |
 | **Media Player & Ring-Buffer** | 🟢 Hoàn Thành | `crates/media`: VA-API probe, LRU FrameCache (<2GB RAM), cpal A/V sync, Ffmpeg 1-hour prefetch worker 60 FPS. | Chuẩn bị tích hợp vào Timeline multi-track. |
 | **Timeline NLE Core** | 🟢 Hoàn Thành | Trục thời gian egui, cắt (Split), xóa (Ripple Delete / Extract), xóa rỗng (Lift), Mark In/Out Lightworks, quản lý `project.json` Hot-Reload. | Chuẩn bị tích hợp vào Node Graph DAG (Phase 3). |
-| **Node Graph Engine (DAG)** | 🟡 Đang Hoàn Thiện (Phase 3.16) | `crates/node-graph-core` (L0), `egui_snarl`, `Ultra Keyer` Pro + `ColorGrade` 18/18 Lumetri (`ColorLookWheels`/`ColorCurve1D`) + `node_fx.wgsl`, Shared Eyedropper, `Transform2D` Pro GPU, `TimeDriver`, `AudioReactor` Pro, `Transition` `apply_scaled` (đủ `V1` / `FX Clip`), **Node & Preset Library Browser + 73 `.preset.json` (`assets/presets/`), `Preset Packs` đệ quy & Auto-Fit Visual Group qua `final_node_rect`**. | Triển khai Đợt 2–3 Tầng B (`filmcraft-effect-migration.md`: nâng cấp Atomic Nodes từ `FxOp` sẵn có + mở rộng `TransitionType`) rồi sang **Phase 4** (Vello Canvas 2D, Keyframe & ẩn `Effects` cũ). |
+| **Node Graph Engine (DAG)** | 🟢 Hoàn Thành Phase 3 (Tầng A + B1/B2) | `crates/node-graph-core` (L0), `egui_snarl`, `Ultra Keyer` Pro (5 mode) + `ColorGrade` (`18/18` Lumetri + `ColorGradeExtra` Levels/CDL/Mix/Balance/Leave/Replace/Limiter) + `node_fx/*.wgsl` (tự quét `build.rs`), Shared Eyedropper, `Transform2D` GPU, `BlurSharpen` (7 mode + `ChannelBlur`), `DistortLens` (`26` mode), `CropMask` (`RoundedCrop`), `ShapeGenerator` (Gradients), `TimeDriver`, `AudioReactor`, **`Transition` (`49/49` `TransitionType`)**, **`149` `.preset.json`**, `Preset Packs` & Auto-Fit Visual Group. | Bước sang **Phase 4**: Vello Canvas 2D (`Task 4.1`–`4.4`), Keyframe & `KeyframeCurve` (`Task 4.5`–`4.6`), Transform Handles + Pen Mask (`Task 4.7`), Multi-Branch GPU DAG Texture Pool (`Task 4.8`), ẩn `Effects` cũ. |
 | **Canvas 2D Node (Vello)** | 🔴 Chưa Làm | Generator Node vẽ chữ Karaoke, hộp thoại, vector trực tiếp lên GPU. | Viết `render_canvas(tick)` bằng Vello (Phase 4). |
 | **Automation, Workflow & MCP** | 🔴 Chưa Làm | Cổng MCP `rmcp` giao tiếp Antigravity CLI + tab **`Workflow / Automation Graph`** (`.workflow.json` 1-click, Timeline CRUD). | Phase 5 (`Task 5.4`, `Task 5.6`). |
 | **Local AI & Audio Cut** | 🔴 Chưa Làm | `Auto Cut Silence` thuần RMS/dB (không Silero VAD), Whisper/Moonshine subtitle, dịch, Visual AI (Face Swap / Rembg). | Phase 5 (`Task 5.1`–`5.3`). |
@@ -122,6 +132,12 @@ flowchart TD
 ---
 
 ## 6. NHẬT KÝ THAY ĐỔI GẦN NHẤT (RECENT LOGS)
+
+- **2026-12-04 (Hoàn Thành Phase 3 Tầng B1 + B2: `149` System Presets, `49/49` Transitions, Chuẩn `1 Main + 1 Folder` & Sửa Lỗi Nghiệm Thu GUI):**
+  - Chuẩn hóa toàn diện cấu trúc **`1 File Main + 1 Folder Theo Nhóm`**: [gpu/build.rs](file:///mnt/Data/darkworks/crates/gpu/build.rs) tự quét `crates/gpu/src/node_fx/*.wgsl` (`common`, `keyer`, `color`, `distort`, `stylize`); tách [node_controls.rs](file:///mnt/Data/darkworks/crates/node-graph/src/node_controls.rs) thành `node_controls/`; tách `signals.rs` ➔ `video_input.rs` + `audio_signals.rs`; tách `node.rs` ➔ `node_methods.rs` + `node_tests.rs`.
+  - Nâng cấp toàn bộ Node **Tầng B1 & Tầng B2**: `Box<ColorGradeExtra>` (`Levels`, `ASC CDL`, `Channel Mix`, `Color Balance`, `Leave/Replace Color`, `Video Limiter`, `Hue Shift`), `KeyerMode::{ColorPass, Extract, TrackMatte}`, `BlurType::ChannelBlur`, `+13 DistortType` (`26` tổng), `ShapeType` Gradients, `CropMask` bo góc (`RoundedCrop`), và `49/49` `TransitionType` (`TransitionRenderParams`), cập nhật Shared Eyedropper cho mọi ô màu mới.
+  - Đóng gói thêm **76 `.preset.json` mới** (nâng tổng lên **`149` System Presets**, phủ đủ **`49/49` Transitions**) và đánh dấu `[x]` Đợt 2–3 trong [filmcraft-effect-migration.md](file:///mnt/Data/darkworks/.darkworks-ai/1-overview/project-managers/filmcraft-effect-migration.md).
+  - Sửa dứt điểm các lỗi phát hiện khi test GUI thực tế: nâng cấp [rounded_crop_card.preset.json](file:///mnt/Data/darkworks/assets/presets/transform-motion/rounded_crop_card.preset.json) dùng 1 node `CropMask` (`corner_radius: 96.0`), sửa lỗi nhân ngược alpha của `apply_track_matte` (`Use Luma`) gây 5 sọc dọc ([color_extra.rs](file:///mnt/Data/darkworks/crates/render/src/nodes/color_extra.rs) + [track_matte.preset.json](file:///mnt/Data/darkworks/assets/presets/keyer-matte/track_matte.preset.json)), truyền `"edge_type = 1"` cho `RoughenEdges` đổi màu viền & thêm checkbox `Alpha Cut Only` ([stylize_fx.rs](file:///mnt/Data/darkworks/crates/render/src/nodes/stylize_fx.rs), [blur_distort.rs](file:///mnt/Data/darkworks/crates/node-graph/src/node_controls/blur_distort.rs)), và sửa lỗi nhân đôi `px_scale` cho `VolumetricRays` ở chế độ preview `1/2` / `1/4` ([stylize_fx.rs](file:///mnt/Data/darkworks/crates/render/src/nodes/stylize_fx.rs)).
 
 - **2026-12-03 (Nghiệm Thu & Sửa Lỗi GUI Tầng A: Auto-Fit `VisualGroup` Thực Tế, Dây Preset Built-in & Định Tuyến `All Below`/`Auto` Cho `Transition`):**
   - Dọn nút `TimeDriver` thừa ở [audio_waveform.preset.json](file:///mnt/Data/darkworks/assets/presets/builtin/audio_waveform.preset.json) và nối `TimeDriver (Vec2 Out)` ➔ `TextGenerator (Pos Mod)` ở [news_ticker.preset.json](file:///mnt/Data/darkworks/assets/presets/builtin/news_ticker.preset.json); nới khoảng cách cột `>= 390px` và khoảng cách dọc trên toàn bộ `73` file `.preset.json`.

@@ -215,7 +215,7 @@ impl SnarlViewer<DarkNode> for DarkworksViewer {
             if ui.button("📐 Transform 2D").clicked() { snarl.insert_node(pos, DarkNode::default_transform()); ui.close(); }
             if ui.button("💧 Blur / Sharpen").clicked() { snarl.insert_node(pos, DarkNode::default_blur(BlurType::Gaussian, 10.0, 0.0, 1.0)); ui.close(); }
             if ui.button("🌀 Distort / Lens").clicked() { snarl.insert_node(pos, DarkNode::default_distort(DistortType::Vignette, 0.5, 0.8, [0.0, 0.0])); ui.close(); }
-            if ui.button("✂️ Crop / Mask").clicked() { snarl.insert_node(pos, DarkNode::CropMask { top: 0.0, bottom: 0.0, left: 0.0, right: 0.0, feather: 0.0 }); ui.close(); }
+            if ui.button("✂️ Crop / Mask").clicked() { snarl.insert_node(pos, DarkNode::default_crop_mask()); ui.close(); }
         });
 
         ui.menu_button("🔀 Composite & Utilities", |ui| {

@@ -6,17 +6,21 @@
 
 #![cfg_attr(not(test), deny(clippy::unwrap_used, clippy::expect_used, clippy::panic))]
 
+pub mod color_grade_extra;
 pub mod custom_shader;
 pub mod doc;
 pub mod evaluator;
 pub mod node;
 pub mod node_fx_types;
+mod node_methods;
 pub mod preset;
 pub mod preset_catalog_color;
 pub mod preset_catalog_fx;
 pub mod preset_library;
+pub mod transition_types;
 pub mod types;
 
+pub use color_grade_extra::ColorGradeExtra;
 pub use custom_shader::{WgslError, WgslParser, WgslUniform};
 pub use doc::{NodeEntry, NodeGraphDoc, NodeWire, OverlayPlacementHint, VisualGroupDoc};
 pub use evaluator::{DagDocPlan, DagDocStep, DagError, DagEvaluator, EvaluationContext};

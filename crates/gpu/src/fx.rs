@@ -385,7 +385,9 @@ impl FxStage {
         });
         let node_shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
             label: Some("darkworks-node-fx"),
-            source: wgpu::ShaderSource::Wgsl(include_str!("node_fx.wgsl").into()),
+            source: wgpu::ShaderSource::Wgsl(
+                include_str!(concat!(env!("OUT_DIR"), "/node_fx_merged.wgsl")).into(),
+            ),
         });
         let tex = |binding| wgpu::BindGroupLayoutEntry {
             binding,

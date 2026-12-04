@@ -113,6 +113,11 @@ fn eval_node_graph_lumetri_tonal_and_feather_shape_work() {
                     stroke_width: 2.0,
                     stroke_color: [1.0, 1.0, 1.0, 1.0],
                     feather: 4.0,
+                    color_2: [0.0, 0.0, 0.0, 1.0],
+                    color_3: [1.0, 1.0, 1.0, 1.0],
+                    color_4: [0.0, 0.0, 0.0, 1.0],
+                    gradient_angle: 0.0,
+                    gradient_midpoint: 0.5,
                 },
                 custom_title: None,
             },
@@ -347,16 +352,20 @@ fn transition_uses_filmcraft_engine_without_shrunken_border_artifacts() {
     let a = Image::filled(64, 36, [0.9, 0.2, 0.1, 1.0]);
     let b = Image::filled(64, 36, [0.1, 0.4, 0.95, 1.0]);
 
+    use crate::nodes::transform_blend::TransitionRenderParams;
+    let mk_tr = |ty, progress, feather| TransitionRenderParams {
+        ty,
+        progress,
+        feather,
+        direction: TransitionDirection::Left,
+        color: [0.0, 0.0, 0.0, 1.0],
+        center: [0.5, 0.5],
+        seed: 1.0,
+        scale: 1.0,
+    };
+
     // ZoomPush tại p=0.5 không bị thu nhỏ lộ viền trống/xám ở góc
-    let zp = crate::nodes::apply_transition(
-        &a,
-        &b,
-        TransitionType::ZoomPush,
-        0.5,
-        0.1,
-        TransitionDirection::Left,
-        1.0,
-    );
+    let zp = crate::nodes::apply_transition(&a, &b, &mk_tr(TransitionType::ZoomPush, 0.5, 0.1));
     assert!(zp.get(1, 1)[3] > 0.99, "ZoomPush corner must remain fully opaque");
     assert!(zp.get(32, 18)[3] > 0.99);
 
@@ -372,9 +381,9 @@ fn transition_uses_filmcraft_engine_without_shrunken_border_artifacts() {
         TransitionType::DipWhite,
         TransitionType::BlurDissolve,
     ] {
-        let mid = crate::nodes::apply_transition(&a, &b, ty, 0.5, 0.15, TransitionDirection::Left, 1.0);
+        let mid = crate::nodes::apply_transition(&a, &b, &mk_tr(ty, 0.5, 0.15));
         assert_eq!((mid.w, mid.h), (64, 36));
-        let single = crate::nodes::apply_transition(&a, &black, ty, 1.0, 0.1, TransitionDirection::Left, 1.0);
+        let single = crate::nodes::apply_transition(&a, &black, &mk_tr(ty, 1.0, 0.1));
         assert!(single.get(32, 18)[3] < 0.01, "single-clip transition {ty:?} at p=1.0 fades cleanly to empty/black");
     }
 }

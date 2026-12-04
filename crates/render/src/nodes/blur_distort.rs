@@ -9,6 +9,10 @@ use crate::gpufx::FxOp;
 use crate::image::Image;
 use crate::nodes::node_fx_ops::NodeFxOp;
 use crate::nodes::signals::{modulated_scalar, modulated_scalar_mul, modulated_vec2};
+use crate::nodes::stylize_fx::{
+    StylizeDistortParams, apply_channel_blur, apply_distort_tier_b, push_channel_blur_gpu_ops,
+    push_distort_tier_b_gpu_ops,
+};
 
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn apply_blur_sharpen(
@@ -22,8 +26,13 @@ pub(crate) fn apply_blur_sharpen(
     repeat_edge: bool,
     bokeh_sides: u8,
     center: [f32; 2],
+    channel_radii: [f32; 4],
     scale: f32,
 ) {
+    if matches!(blur_type, BlurType::ChannelBlur) {
+        apply_channel_blur(img, channel_radii, radius, dimensions, repeat_edge, scale);
+        return;
+    }
     let r = (radius * scale).max(0.0);
     if r < 0.1 {
         return;
@@ -85,6 +94,7 @@ pub(crate) fn apply_blur_sharpen(
             let cy = img.h as f32 * (0.5 + center[1] * 0.5);
             FxOp::Node(NodeFxOp::RadialZoom { strength, cx, cy, taps: 16 }).apply(img);
         }
+        BlurType::ChannelBlur => {}
     }
 }
 
@@ -96,6 +106,9 @@ pub(crate) fn apply_distort(
     radius: f32,
     center: [f32; 2],
     feather: f32,
+    color: [f32; 4],
+    angle_deg: f32,
+    secondary: bool,
     time_sec: f64,
     scale: f32,
 ) {
@@ -186,6 +199,21 @@ pub(crate) fn apply_distort(
             let seed = (time_sec * 60.0).round() as u32;
             FxOp::Node(NodeFxOp::NoiseGrain { amt, grain, color_mix, seed }).apply(img);
         }
+        _ => apply_distort_tier_b(
+            img,
+            &StylizeDistortParams {
+                distort_type,
+                intensity,
+                radius,
+                center,
+                feather,
+                color,
+                angle_deg,
+                secondary,
+                time_sec,
+                px_scale: scale,
+            },
+        ),
     }
 }
 
@@ -209,11 +237,17 @@ pub(crate) fn push_blur_gpu_ops(
         repeat_edge,
         bokeh_sides,
         center,
+        channel_radii,
     } = node
     else {
         return;
     };
     let [lw, lh] = size;
+    if matches!(blur_type, BlurType::ChannelBlur) {
+        let eff_raw = modulated_scalar_mul(doc, sig_ctx, id, 1, *radius);
+        push_channel_blur_gpu_ops(*channel_radii, eff_raw, *dimensions, *repeat_edge, size, px_scale, ops);
+        return;
+    }
     let eff_r = (modulated_scalar_mul(doc, sig_ctx, id, 1, *radius) * px_scale).max(0.0);
     if eff_r < 0.1 {
         return;
@@ -271,10 +305,11 @@ pub(crate) fn push_blur_gpu_ops(
                 }));
             }
         }
+        BlurType::ChannelBlur => {}
     }
 }
 
-/// Biên dịch `DarkNode::DistortLens` thành chuỗi [`FxOp`] chạy GPU.
+/// Biên dịch `DarkNode::DistortLens` thành chuỗi [`FxOp`] chạy GPU (`None` cho nhóm CPU multi-pass).
 pub(crate) fn push_distort_gpu_ops(
     doc: &NodeGraphDoc,
     sig_ctx: &EvaluationContext,
@@ -283,9 +318,18 @@ pub(crate) fn push_distort_gpu_ops(
     size: [usize; 2],
     scale_time: (f32, f64),
     ops: &mut Vec<FxOp>,
-) {
-    let DarkNode::DistortLens { distort_type, intensity, radius, center, feather } = node else {
-        return;
+) -> Option<()> {
+    let DarkNode::DistortLens {
+        distort_type,
+        intensity,
+        radius,
+        center,
+        feather,
+        color,
+        ..
+    } = node
+    else {
+        return Some(());
     };
     let [lw, lh] = size;
     let (px_scale, time_sec) = scale_time;
@@ -299,7 +343,23 @@ pub(crate) fn push_distort_gpu_ops(
             midpoint: radius.clamp(0.0, 1.0),
             roundness: 0.0,
             feather: feather.clamp(0.01, 1.0),
-            target: [0.0, 0.0, 0.0],
+            target: [
+                if (color[0] - 1.0).abs() < 1e-4 && (color[1] - 1.0).abs() < 1e-4 && (color[2] - 1.0).abs() < 1e-4 {
+                    0.0
+                } else {
+                    color[0]
+                },
+                if (color[0] - 1.0).abs() < 1e-4 && (color[1] - 1.0).abs() < 1e-4 && (color[2] - 1.0).abs() < 1e-4 {
+                    0.0
+                } else {
+                    color[1]
+                },
+                if (color[0] - 1.0).abs() < 1e-4 && (color[1] - 1.0).abs() < 1e-4 && (color[2] - 1.0).abs() < 1e-4 {
+                    0.0
+                } else {
+                    color[2]
+                },
+            ],
         }),
         DistortType::Mirror => {
             let rad = (eff_int * 180.0).to_radians();
@@ -369,7 +429,9 @@ pub(crate) fn push_distort_gpu_ops(
                 }));
             }
         }
+        _ => return push_distort_tier_b_gpu_ops(doc, sig_ctx, id, node, size, scale_time, ops),
     }
+    Some(())
 }
 
 #[cfg(test)]
@@ -397,6 +459,7 @@ mod tests {
             true,
             0,
             [0.0, 0.0],
+            [0.0; 4],
             1.0,
         );
         assert!(h_img.get(2, 6)[0] > 0.05, "horizontal blur must spread along X");
@@ -415,6 +478,7 @@ mod tests {
             true,
             0,
             [0.0, 0.0],
+            [0.0; 4],
             1.0,
         );
         assert_eq!((r_img.w, r_img.h), (16, 16));
@@ -432,19 +496,19 @@ mod tests {
         }
 
         let mut tw = base.clone();
-        apply_distort(&mut tw, DistortType::Twirl, 1.0, 0.8, [0.0, 0.0], 0.0, 0.0, 1.0);
+        apply_distort(&mut tw, DistortType::Twirl, 1.0, 0.8, [0.0, 0.0], 0.0, [1.0; 4], 0.0, false, 0.0, 1.0);
         assert_ne!(tw.px, base.px, "Twirl must warp pixels");
 
         let mut td = base.clone();
-        apply_distort(&mut td, DistortType::TurbulentDisplace, 0.8, 0.5, [0.0, 0.0], 0.0, 0.5, 1.0);
+        apply_distort(&mut td, DistortType::TurbulentDisplace, 0.8, 0.5, [0.0, 0.0], 0.0, [1.0; 4], 0.0, false, 0.5, 1.0);
         assert_ne!(td.px, base.px, "TurbulentDisplace must warp pixels");
 
         let mut fe = base.clone();
-        apply_distort(&mut fe, DistortType::FindEdges, -1.0, 0.5, [0.0, 0.0], 0.0, 0.0, 1.0);
+        apply_distort(&mut fe, DistortType::FindEdges, -1.0, 0.5, [0.0, 0.0], 0.0, [1.0; 4], 0.0, false, 0.0, 1.0);
         assert!(fe.get(12, 12)[0] > fe.get(2, 12)[0], "FindEdges must highlight vertical edge");
 
         let mut ng = Image::filled(24, 24, [0.5, 0.5, 0.5, 1.0]);
-        apply_distort(&mut ng, DistortType::NoiseGrain, 0.5, 0.5, [0.0, 0.0], 1.0, 1.0, 1.0);
+        apply_distort(&mut ng, DistortType::NoiseGrain, 0.5, 0.5, [0.0, 0.0], 1.0, [1.0; 4], 0.0, false, 1.0, 1.0);
         assert_ne!(ng.get(3, 3), ng.get(15, 15), "NoiseGrain must vary pixels");
     }
 }

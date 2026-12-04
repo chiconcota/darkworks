@@ -1,0 +1,88 @@
+{
+  "id": "fx.linear_gradient",
+  "name": "Linear Gradient Ramp",
+  "category": "Overlay & Text",
+  "pack": "Darkworks Core",
+  "version": "2.0.0",
+  "description": "Dải màu chuyển sắc tuyến tính 2 màu (thay thế Gradient & Ramp cũ)",
+  "aliases": [
+    "gradient",
+    "ramp",
+    "linear gradient"
+  ],
+  "graph": {
+    "nodes": [
+      {
+        "id": 0,
+        "pos": [
+          80.0,
+          140.0
+        ],
+        "node": {
+          "ShapeGenerator": {
+            "shape_type": "LinearGradient",
+            "size": [
+              1920.0,
+              1080.0
+            ],
+            "corner_radius": 0.0,
+            "color": [
+              0.06,
+              0.12,
+              0.36,
+              1.0
+            ],
+            "position": [
+              0.0,
+              0.0
+            ],
+            "stroke_width": 0.0,
+            "stroke_color": [
+              1.0,
+              1.0,
+              1.0,
+              1.0
+            ],
+            "feather": 0.0,
+            "color_2": [
+              0.96,
+              0.42,
+              0.16,
+              1.0
+            ],
+            "color_3": [
+              1.0,
+              1.0,
+              1.0,
+              1.0
+            ],
+            "color_4": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "gradient_angle": 35.0,
+            "gradient_midpoint": 0.5
+          }
+        }
+      },
+      {
+        "id": 1,
+        "pos": [
+          500.0,
+          140.0
+        ],
+        "node": "Output"
+      }
+    ],
+    "wires": [
+      {
+        "out_node": 0,
+        "out_pin": 0,
+        "in_node": 1,
+        "in_pin": 0
+      }
+    ]
+  }
+}

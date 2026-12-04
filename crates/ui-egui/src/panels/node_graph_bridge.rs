@@ -353,6 +353,9 @@ pub fn apply_eyedropper_color(
                 }
                 (DarkNode::ColorGrade { shadow_tint, .. }, "color.shadow_tint") => *shadow_tint = c,
                 (DarkNode::ColorGrade { highlight_tint, .. }, "color.highlight_tint") => *highlight_tint = c,
+                (DarkNode::ColorGrade { extra, .. }, "color.leave_color") => extra.leave_color = c,
+                (DarkNode::ColorGrade { extra, .. }, "color.replace_target") => extra.replace_target = c,
+                (DarkNode::ColorGrade { extra, .. }, "color.replace_to") => extra.replace_to = c,
                 (DarkNode::TextGenerator { color, .. }, "text.color") => {
                     color[0] = c[0];
                     color[1] = c[1];
@@ -368,10 +371,35 @@ pub fn apply_eyedropper_color(
                     color[1] = c[1];
                     color[2] = c[2];
                 }
+                (DarkNode::ShapeGenerator { color_2, .. }, "shape.color_2") => {
+                    color_2[0] = c[0];
+                    color_2[1] = c[1];
+                    color_2[2] = c[2];
+                }
+                (DarkNode::ShapeGenerator { color_3, .. }, "shape.color_3") => {
+                    color_3[0] = c[0];
+                    color_3[1] = c[1];
+                    color_3[2] = c[2];
+                }
+                (DarkNode::ShapeGenerator { color_4, .. }, "shape.color_4") => {
+                    color_4[0] = c[0];
+                    color_4[1] = c[1];
+                    color_4[2] = c[2];
+                }
                 (DarkNode::ShapeGenerator { stroke_color, .. }, "shape.stroke_color") => {
                     stroke_color[0] = c[0];
                     stroke_color[1] = c[1];
                     stroke_color[2] = c[2];
+                }
+                (DarkNode::DistortLens { color, .. }, "distort.color") => {
+                    color[0] = c[0];
+                    color[1] = c[1];
+                    color[2] = c[2];
+                }
+                (DarkNode::Transition { color, .. }, "transition.color") => {
+                    color[0] = c[0];
+                    color[1] = c[1];
+                    color[2] = c[2];
                 }
                 _ => {}
             }

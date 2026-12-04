@@ -115,43 +115,71 @@ fn wipe_angle_deg(direction: TransitionDirection) -> f64 {
     }
 }
 
+/// Tham số đầy đủ để kết xuất `DarkNode::Transition` qua `transitions::apply_scaled`.
+pub(crate) struct TransitionRenderParams {
+    pub ty: TransitionType,
+    pub progress: f32,
+    pub feather: f32,
+    pub direction: TransitionDirection,
+    pub color: [f32; 4],
+    pub center: [f32; 2],
+    pub seed: f32,
+    pub scale: f32,
+}
+
 /// Kết xuất `DarkNode::Transition` bằng bộ chuyển cảnh chuẩn của FilmCraft (`transitions::apply_scaled`).
-pub(crate) fn apply_transition(
-    a: &Image,
-    b: &Image,
-    ty: TransitionType,
-    progress: f32,
-    feather: f32,
-    direction: TransitionDirection,
-    scale: f32,
-) -> Image {
-    let p = progress.clamp(0.0, 1.0);
-    let f = feather.clamp(0.0, 1.0) as f64;
-    let effect_id = match ty {
-        TransitionType::CrossDissolve => "film_dissolve",
-        TransitionType::LinearWipe => "linear_wipe",
-        TransitionType::Slide => "push",
-        TransitionType::Iris => "iris_round",
-        TransitionType::ZoomPush => "motion_camera",
-        TransitionType::DipBlack | TransitionType::DipWhite => "dip_to_color",
-        TransitionType::BlurDissolve => "blur_dissolve",
-    };
+pub(crate) fn apply_transition(a: &Image, b: &Image, params: &TransitionRenderParams) -> Image {
+    let p = params.progress.clamp(0.0, 1.0);
+    let f = params.feather.clamp(0.0, 1.0) as f64;
+    let effect_id = params.ty.effect_id();
 
     let Some(def) = vtransition::find_transition(effect_id, EffectKind::VideoTransition) else {
         return if p < 0.5 { a.clone() } else { b.clone() };
     };
     let mut inst = def.instance();
+    let dir_choice = filmcraft_dir_choice(params.direction);
+    let angle = wipe_angle_deg(params.direction);
+    let center_v2 = Vec2::new(
+        (a.w as f64) * params.center[0].clamp(0.0, 1.0) as f64,
+        (a.h as f64) * params.center[1].clamp(0.0, 1.0) as f64,
+    );
+    let seed_val = params.seed.max(0.0) as f64;
 
-    match ty {
-        TransitionType::CrossDissolve => {}
+    match params.ty {
+        TransitionType::CrossDissolve | TransitionType::AdditiveDissolve => {}
         TransitionType::LinearWipe => {
-            set_transition_param(&mut inst, "angle", ParamValue::Float(wipe_angle_deg(direction)));
+            set_transition_param(&mut inst, "angle", ParamValue::Float(angle));
             set_transition_param(&mut inst, "feather", ParamValue::Float(f * 400.0));
             set_transition_param(&mut inst, "antialias", ParamValue::Choice(2));
         }
-        TransitionType::Slide => {
-            set_transition_param(&mut inst, "direction", ParamValue::Choice(filmcraft_dir_choice(direction)));
+        TransitionType::RadialWipe => {
+            set_transition_param(&mut inst, "corner", ParamValue::Choice(dir_choice));
+            set_transition_param(&mut inst, "feather", ParamValue::Float(f * 400.0));
+        }
+        TransitionType::ClockWipe => {
+            set_transition_param(&mut inst, "center", ParamValue::Vec2(center_v2));
+            set_transition_param(&mut inst, "start", ParamValue::Float(angle));
+            set_transition_param(&mut inst, "feather", ParamValue::Float(f * 400.0));
+        }
+        TransitionType::Slide | TransitionType::Stretch | TransitionType::Roll => {
+            set_transition_param(&mut inst, "direction", ParamValue::Choice(dir_choice));
             set_transition_param(&mut inst, "motion_blur", ParamValue::Float(60.0));
+        }
+        TransitionType::FilmRoll => {
+            set_transition_param(&mut inst, "direction", ParamValue::Choice(dir_choice));
+            set_transition_param(&mut inst, "gap_color", ParamValue::Color(params.color));
+            set_transition_param(&mut inst, "motion_blur", ParamValue::Float(60.0));
+        }
+        TransitionType::Whip => {
+            set_transition_param(&mut inst, "direction", ParamValue::Choice(dir_choice));
+            set_transition_param(&mut inst, "blur", ParamValue::Float(50.0 + f * 50.0));
+        }
+        TransitionType::Split | TransitionType::Louver => {
+            let orient = u32::from(matches!(
+                params.direction,
+                TransitionDirection::Up | TransitionDirection::Down
+            ));
+            set_transition_param(&mut inst, "orientation", ParamValue::Choice(orient));
         }
         TransitionType::Iris => {
             set_transition_param(&mut inst, "feather", ParamValue::Float(f * 400.0));
@@ -162,6 +190,10 @@ pub(crate) fn apply_transition(
             set_transition_param(&mut inst, "rotation", ParamValue::Float(0.0));
             set_transition_param(&mut inst, "motion_blur", ParamValue::Float(65.0));
         }
+        TransitionType::CrossZoom | TransitionType::ZoomBlur => {
+            set_transition_param(&mut inst, "center", ParamValue::Vec2(center_v2));
+            set_transition_param(&mut inst, "strength", ParamValue::Float(40.0 + f * 60.0));
+        }
         TransitionType::DipBlack => {
             set_transition_param(&mut inst, "color", ParamValue::Color([0.0, 0.0, 0.0, 1.0]));
             set_transition_param(&mut inst, "hold", ParamValue::Float(10.0));
@@ -170,12 +202,65 @@ pub(crate) fn apply_transition(
             set_transition_param(&mut inst, "color", ParamValue::Color([1.0, 1.0, 1.0, 1.0]));
             set_transition_param(&mut inst, "hold", ParamValue::Float(10.0));
         }
+        TransitionType::DipToColor => {
+            set_transition_param(&mut inst, "color", ParamValue::Color(params.color));
+            set_transition_param(&mut inst, "hold", ParamValue::Float(f * 80.0));
+        }
+        TransitionType::LumaFade => {
+            set_transition_param(&mut inst, "softness", ParamValue::Float(10.0 + f * 80.0));
+        }
         TransitionType::BlurDissolve => {
             set_transition_param(&mut inst, "blur", ParamValue::Float(24.0 + f * 160.0));
         }
+        TransitionType::DirectionalBlurTransition => {
+            set_transition_param(&mut inst, "angle", ParamValue::Float(angle));
+            set_transition_param(&mut inst, "blur", ParamValue::Float(60.0 + f * 300.0));
+        }
+        TransitionType::RadialBlur | TransitionType::Ray => {
+            set_transition_param(&mut inst, "center", ParamValue::Vec2(center_v2));
+        }
+        TransitionType::Slice => {
+            set_transition_param(&mut inst, "angle", ParamValue::Float(angle));
+        }
+        TransitionType::Wave => {
+            set_transition_param(&mut inst, "direction", ParamValue::Choice(dir_choice));
+            set_transition_param(&mut inst, "amplitude", ParamValue::Float(30.0 + f * 150.0));
+        }
+        TransitionType::Flash | TransitionType::Flare | TransitionType::LightSweep | TransitionType::Stripe => {
+            set_transition_param(&mut inst, "color", ParamValue::Color(params.color));
+            set_transition_param(&mut inst, "angle", ParamValue::Float(angle));
+        }
+        TransitionType::LightLeak => {
+            set_transition_param(&mut inst, "color", ParamValue::Color(params.color));
+            set_transition_param(&mut inst, "seed", ParamValue::Float(seed_val));
+        }
+        TransitionType::Phosphor => {
+            set_transition_param(&mut inst, "color", ParamValue::Color(params.color));
+        }
+        TransitionType::TvPower => {
+            set_transition_param(&mut inst, "glow_color", ParamValue::Color(params.color));
+        }
+        TransitionType::Frame => {
+            set_transition_param(&mut inst, "frame_color", ParamValue::Color(params.color));
+        }
+        TransitionType::Grunge => {
+            set_transition_param(&mut inst, "edge_color", ParamValue::Color(params.color));
+            set_transition_param(&mut inst, "seed", ParamValue::Float(seed_val));
+        }
+        TransitionType::Glitch
+        | TransitionType::VhsDamage
+        | TransitionType::Flicker
+        | TransitionType::Earthquake
+        | TransitionType::Chaos
+        | TransitionType::Glass
+        | TransitionType::LiquidDistortion
+        | TransitionType::ChromaLeak => {
+            set_transition_param(&mut inst, "seed", ParamValue::Float(seed_val));
+        }
+        _ => {}
     }
 
-    transitions::apply_scaled(&inst, a, b, p, scale)
+    transitions::apply_scaled(&inst, a, b, p, params.scale)
 }
 
 pub(crate) fn map_blend(mode: BlendMode) -> Blend {
@@ -210,26 +295,64 @@ pub(crate) fn map_blend(mode: BlendMode) -> Blend {
     }
 }
 
-/// Biên dịch `DarkNode::CropMask` thành [`FxOp::Crop`] chạy GPU.
+/// Biên dịch `DarkNode::CropMask` thành [`FxOp::Crop`] / [`NodeFxOp::RoundedCrop`] (+ [`FxOp::AlphaAdjust`]) chạy GPU.
 pub(crate) fn push_crop_gpu_op(
     node: &DarkNode,
     size: [usize; 2],
     px_scale: f32,
     ops: &mut Vec<FxOp>,
 ) {
-    let DarkNode::CropMask { top, bottom, left, right, feather } = node else {
+    let DarkNode::CropMask {
+        top,
+        bottom,
+        left,
+        right,
+        feather,
+        corner_radius,
+        alpha_opacity,
+        invert_alpha,
+        mask_only,
+    } = node
+    else {
         return;
     };
     let [lw, lh] = [size[0] as f32, size[1] as f32];
     let x0 = (left.clamp(0.0, 1.0) * lw).min(lw);
+    let x1 = ((1.0 - right.clamp(0.0, 1.0)) * lw).max(x0);
     let y0 = (top.clamp(0.0, 1.0) * lh).min(lh);
-    ops.push(FxOp::Crop {
-        x0,
-        x1: ((1.0 - right.clamp(0.0, 1.0)) * lw).max(x0),
-        y0,
-        y1: ((1.0 - bottom.clamp(0.0, 1.0)) * lh).max(y0),
-        feather: (*feather * px_scale).max(0.0),
-    });
+    let y1 = ((1.0 - bottom.clamp(0.0, 1.0)) * lh).max(y0);
+    let fe = (*feather * px_scale).max(0.0);
+    if *corner_radius > 0.05 {
+        let rad = (*corner_radius * px_scale)
+            .min(((x1 - x0).min(y1 - y0) * 0.5).max(0.0));
+        ops.push(FxOp::Node(NodeFxOp::RoundedCrop {
+            l: x0,
+            t: y0,
+            r: x1,
+            b: y1,
+            rad,
+            feather: fe,
+        }));
+    } else if *left > 0.0 || *right > 0.0 || *top > 0.0 || *bottom > 0.0 || fe > 0.0 {
+        ops.push(FxOp::Crop { x0, x1, y0, y1, feather: fe });
+    }
+    let op = alpha_opacity.clamp(0.0, 1.0);
+    if (op - 1.0).abs() > 1e-4 || *invert_alpha || *mask_only {
+        ops.push(FxOp::AlphaAdjust {
+            opacity: op,
+            ignore: false,
+            invert: *invert_alpha,
+            mask_only: *mask_only,
+        });
+    }
+}
+
+pub(crate) fn apply_crop_mask(img: &mut Image, node: &DarkNode, px_scale: f32) {
+    let mut ops = Vec::new();
+    push_crop_gpu_op(node, [img.w, img.h], px_scale, &mut ops);
+    for op in ops {
+        op.apply(img);
+    }
 }
 
 /// Biên dịch `DarkNode::Transform2D` thành chuỗi [`FxOp`] chạy GPU.

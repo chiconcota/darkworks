@@ -576,3 +576,70 @@ fn transform_small_scale_scale_mod_and_skew_stay_on_gpu() {
         _ => panic!("expected GPU FramePlan::Layers for Transform2D with Scale Mod"),
     }
 }
+
+#[test]
+fn tier_b1_gpu_nodes_compile_to_gpu_layers() {
+    use darkworks_node_graph_core::{BlurType, ColorGradeExtra, DistortType, KeyerMode};
+    let (mut p, mut map, r) = (Project::new("tier-b1"), SourceMap::default(), FrameRate::FPS_24);
+    let src = add_matte(&mut p, &mut map, [0.3, 0.6, 0.8, 1.0]);
+    let seq = p.new_sequence("s", SequenceSettings { width: 32, height: 32, frame_rate: r, ..Default::default() }, 1, 1, None);
+    let ti_base = p.make_track_item(src, TrackKind::Video, Tick::ZERO, TimeRange::new(Tick::ZERO, r.tick_of(24)), r).unwrap();
+
+    let mut cg = DarkNode::default_color_grade();
+    if let DarkNode::ColorGrade { extra, .. } = &mut cg {
+        **extra = ColorGradeExtra {
+            levels_on: true,
+            cdl_on: true,
+            leave_color_on: true,
+            ..Default::default()
+        };
+    }
+    let mut ky = DarkNode::default_keyer();
+    if let DarkNode::Keyer { mode, .. } = &mut ky {
+        *mode = KeyerMode::ColorPass;
+    }
+    let mut crop = DarkNode::default_crop_mask();
+    if let DarkNode::CropMask { corner_radius, invert_alpha, .. } = &mut crop {
+        *corner_radius = 12.0;
+        *invert_alpha = true;
+    }
+    let ch_blur = DarkNode::default_blur(BlurType::ChannelBlur, 4.0, 0.0, 1.0);
+    let sph = DarkNode::default_distort(DistortType::Spherize, 0.6, 0.5, [0.0, 0.0]);
+
+    let doc = NodeGraphDoc {
+        nodes: vec![
+            NodeEntry { id: 0, node: DarkNode::VideoInput { track_name: "Auto".into() }, pos: [0.0, 0.0], custom_title: None },
+            NodeEntry { id: 1, node: cg, pos: [100.0, 0.0], custom_title: None },
+            NodeEntry { id: 2, node: ky, pos: [200.0, 0.0], custom_title: None },
+            NodeEntry { id: 3, node: crop, pos: [300.0, 0.0], custom_title: None },
+            NodeEntry { id: 4, node: ch_blur, pos: [400.0, 0.0], custom_title: None },
+            NodeEntry { id: 5, node: sph, pos: [500.0, 0.0], custom_title: None },
+            NodeEntry { id: 6, node: DarkNode::Output, pos: [600.0, 0.0], custom_title: None },
+        ],
+        wires: vec![
+            NodeWire { out_node: 0, out_pin: 0, in_node: 1, in_pin: 0 },
+            NodeWire { out_node: 1, out_pin: 0, in_node: 2, in_pin: 0 },
+            NodeWire { out_node: 2, out_pin: 0, in_node: 3, in_pin: 0 },
+            NodeWire { out_node: 3, out_pin: 0, in_node: 4, in_pin: 0 },
+            NodeWire { out_node: 4, out_pin: 0, in_node: 5, in_pin: 0 },
+            NodeWire { out_node: 5, out_pin: 0, in_node: 6, in_pin: 0 },
+        ],
+        groups: Vec::new(),
+    };
+    let mut ti = ti_base;
+    ti.node_graph = Some(Box::new(doc));
+    p.sequence_mut(seq).unwrap().video_tracks[0].items.push(ti);
+
+    let plan = plan_frame(&p, seq, r.tick_of(1), RenderOptions::default(), DeviceCaps::ALL, &map);
+    match plan {
+        FramePlan::Layers { layers, .. } => {
+            assert_eq!(layers.len(), 1);
+            let ops = &layers[0].fx.as_ref().expect("gpu ops").ops;
+            assert!(ops.iter().all(FxOp::gpu_ok));
+            assert!(ops.iter().any(|o| matches!(o, FxOp::Node(NodeFxOp::RoundedCrop { .. }))));
+            assert!(ops.iter().any(|o| matches!(o, FxOp::Node(NodeFxOp::Spherize { .. }))));
+            assert!(ops.iter().any(|o| matches!(o, FxOp::Node(NodeFxOp::ChannelBlurBox { .. }))));
+        }
+        _ => panic!("expected GPU FramePlan::Layers for Tier B1 GPU nodes"),
+    }
+}

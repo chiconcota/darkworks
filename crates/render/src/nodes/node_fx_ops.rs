@@ -14,6 +14,10 @@ use crate::nodes::node_fx_distort_cpu::{
     chromatic_aberration_cpu, find_edges_cpu, lens_distort_cpu, noise_grain_cpu, radial_zoom_cpu,
     resample_area_cpu, ripple_wave_cpu, turbulent_displace_cpu, twirl_cpu,
 };
+use crate::nodes::node_fx_stylize_cpu::{
+    bevel_alpha_cpu, channel_blur_box_cpu, emboss_cpu, lens_flare_cpu, magnify_cpu,
+    rounded_crop_cpu, spherize_cpu,
+};
 
 pub const KEYER_OUT_COMPOSITE: u8 = 0;
 pub const KEYER_OUT_ALPHA: u8 = 1;
@@ -122,6 +126,57 @@ pub enum NodeFxOp {
         channel: u8,
         lut: [f32; 24],
     },
+    Spherize {
+        r: f32,
+        cx: f32,
+        cy: f32,
+    },
+    Magnify {
+        cx: f32,
+        cy: f32,
+        mag: f32,
+        size: f32,
+        feather: f32,
+        opacity: f32,
+        square: bool,
+    },
+    Emboss {
+        dx: f32,
+        dy: f32,
+        contrast: f32,
+        blend: f32,
+        keep_color: bool,
+    },
+    BevelAlpha {
+        th: f32,
+        lx: f32,
+        ly: f32,
+        intensity: f32,
+    },
+    RoundedCrop {
+        l: f32,
+        t: f32,
+        r: f32,
+        b: f32,
+        rad: f32,
+        feather: f32,
+    },
+    LensFlare {
+        cx: f32,
+        cy: f32,
+        br: f32,
+        blend: f32,
+        size: f32,
+        color: [f32; 3],
+        lens: u32,
+        ghosts: u32,
+    },
+    ChannelBlurBox {
+        ch: u8,
+        r: u32,
+        vertical: bool,
+        repeat: bool,
+    },
 }
 
 impl NodeFxOp {
@@ -202,6 +257,17 @@ impl NodeFxOp {
                 *look <= 8 && look_k.is_finite() && fin(ws) && fin(wm) && fin(wh)
             }
             Self::ColorCurve1D { channel, lut } => *channel <= 3 && fin(lut),
+            Self::Spherize { r, cx, cy } => fin(&[*r, *cx, *cy]),
+            Self::Magnify { cx, cy, mag, size, feather, opacity, .. } => {
+                fin(&[*cx, *cy, *mag, *size, *feather, *opacity])
+            }
+            Self::Emboss { dx, dy, contrast, blend, .. } => fin(&[*dx, *dy, *contrast, *blend]),
+            Self::BevelAlpha { th, lx, ly, intensity } => fin(&[*th, *lx, *ly, *intensity]),
+            Self::RoundedCrop { l, t, r, b, rad, feather } => fin(&[*l, *t, *r, *b, *rad, *feather]),
+            Self::LensFlare { cx, cy, br, blend, size, color, .. } => {
+                fin(&[*cx, *cy, *br, *blend, *size]) && fin(color)
+            }
+            Self::ChannelBlurBox { ch, r, .. } => *ch < 4 && *r <= 256,
         }
     }
 
@@ -278,6 +344,23 @@ impl NodeFxOp {
                 color_look_wheels_cpu(img, *look, *look_k, *ws, *wm, *wh)
             }
             Self::ColorCurve1D { channel, lut } => color_curve_1d_cpu(img, *channel, lut),
+            Self::Spherize { r, cx, cy } => spherize_cpu(img, *r, *cx, *cy),
+            Self::Magnify { cx, cy, mag, size, feather, opacity, square } => {
+                magnify_cpu(img, *cx, *cy, *mag, *size, *feather, *opacity, *square)
+            }
+            Self::Emboss { dx, dy, contrast, blend, keep_color } => {
+                emboss_cpu(img, *dx, *dy, *contrast, *blend, *keep_color)
+            }
+            Self::BevelAlpha { th, lx, ly, intensity } => bevel_alpha_cpu(img, *th, *lx, *ly, *intensity),
+            Self::RoundedCrop { l, t, r, b, rad, feather } => {
+                rounded_crop_cpu(img, *l, *t, *r, *b, *rad, *feather)
+            }
+            Self::LensFlare { cx, cy, br, blend, size, color, lens, ghosts } => {
+                lens_flare_cpu(img, *cx, *cy, *br, *blend, *size, *color, *lens, *ghosts)
+            }
+            Self::ChannelBlurBox { ch, r, vertical, repeat } => {
+                channel_blur_box_cpu(img, *ch as usize, *r, *vertical, *repeat)
+            }
         }
     }
 }

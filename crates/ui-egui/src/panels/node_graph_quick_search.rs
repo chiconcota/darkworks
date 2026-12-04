@@ -106,8 +106,8 @@ fn atomic_catalog() -> Vec<QuickSearchItem<'static>> {
             badge: "NODE",
             badge_color: c_comp(),
             title: "Crop / Mask",
-            subtitle: "Cắt viền 4 cạnh & làm mềm feather",
-            build: || DarkNode::CropMask { top: 0.0, bottom: 0.0, left: 0.0, right: 0.0, feather: 0.0 },
+            subtitle: "Cắt 4 cạnh, Rounded Crop & Alpha Adjust",
+            build: DarkNode::default_crop_mask,
         },
         QuickSearchItem::Atomic {
             badge: "NODE",
@@ -120,7 +120,7 @@ fn atomic_catalog() -> Vec<QuickSearchItem<'static>> {
             badge: "NODE",
             badge_color: c_comp(),
             title: "Transition",
-            subtitle: "Dissolve, Wipe, Push, Iris, ZoomPush, BlurDissolve",
+            subtitle: "49 chuyển cảnh 2D (Dissolve, Wipe, Glitch, Whip...)",
             build: || DarkNode::default_transition(TransitionType::CrossDissolve, 0.5, 0.1),
         },
         QuickSearchItem::Atomic {

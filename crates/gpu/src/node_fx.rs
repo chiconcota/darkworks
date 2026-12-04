@@ -22,6 +22,13 @@ const OP_NODE_TURBULENT_DISPLACE: u32 = 113;
 const OP_NODE_RESAMPLE_AREA: u32 = 114;
 const OP_NODE_COLOR_LOOK_WHEELS: u32 = 115;
 const OP_NODE_COLOR_CURVE_1D: u32 = 116;
+const OP_NODE_SPHERIZE: u32 = 117;
+const OP_NODE_MAGNIFY: u32 = 118;
+const OP_NODE_EMBOSS: u32 = 119;
+const OP_NODE_BEVEL_ALPHA: u32 = 120;
+const OP_NODE_ROUNDED_CROP: u32 = 121;
+const OP_NODE_LENS_FLARE: u32 = 122;
+const OP_NODE_CHANNEL_BLUR_BOX: u32 = 123;
 
 fn node_step(code: u32, i1: [u32; 4], p: &[f32]) -> Step {
     let mut s = step(code, i1, p);
@@ -212,6 +219,47 @@ pub(crate) fn push_node_steps(op: &NodeFxOp, w: u32, h: u32, out: &mut Vec<Step>
                 OP_NODE_COLOR_CURVE_1D,
                 [u32::from(*channel), 0, 0, 0],
                 lut,
+            ));
+        }
+        NodeFxOp::Spherize { r, cx, cy } => {
+            out.push(node_step(OP_NODE_SPHERIZE, [0; 4], &[*r, *cx, *cy]));
+        }
+        NodeFxOp::Magnify { cx, cy, mag, size, feather, opacity, square } => {
+            out.push(node_step(
+                OP_NODE_MAGNIFY,
+                [u32::from(*square), 0, 0, 0],
+                &[*cx, *cy, *mag, *size, *feather, *opacity],
+            ));
+        }
+        NodeFxOp::Emboss { dx, dy, contrast, blend, keep_color } => {
+            out.push(node_step(
+                OP_NODE_EMBOSS,
+                [u32::from(*keep_color), 0, 0, 0],
+                &[*dx, *dy, *contrast, *blend],
+            ));
+        }
+        NodeFxOp::BevelAlpha { th, lx, ly, intensity } => {
+            out.push(node_step(OP_NODE_BEVEL_ALPHA, [0; 4], &[*th, *lx, *ly, *intensity]));
+        }
+        NodeFxOp::RoundedCrop { l, t, r, b, rad, feather } => {
+            out.push(node_step(
+                OP_NODE_ROUNDED_CROP,
+                [0; 4],
+                &[*l, *t, *r, *b, *rad, *feather],
+            ));
+        }
+        NodeFxOp::LensFlare { cx, cy, br, blend, size, color, lens, ghosts } => {
+            out.push(node_step(
+                OP_NODE_LENS_FLARE,
+                [*lens, *ghosts, 0, 0],
+                &[*cx, *cy, *br, *blend, *size, color[0], color[1], color[2]],
+            ));
+        }
+        NodeFxOp::ChannelBlurBox { ch, r, vertical, repeat } => {
+            out.push(node_step(
+                OP_NODE_CHANNEL_BLUR_BOX,
+                [u32::from(*ch), *r, u32::from(*vertical), u32::from(*repeat)],
+                &[],
             ));
         }
     }

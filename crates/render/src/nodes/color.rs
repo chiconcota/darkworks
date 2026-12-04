@@ -1,7 +1,7 @@
 //! Xử lý chỉnh màu & tách phông cho `ColorGrade` và `Keyer` Nodes.
 
 use darkworks_node_graph_core::{
-    DarkNode, EvaluationContext, KeyerMode, KeyerOutput, NodeGraphDoc,
+    ColorGradeExtra, DarkNode, EvaluationContext, KeyerMode, KeyerOutput, NodeGraphDoc,
 };
 
 use filmcraft_color::luma709;
@@ -10,6 +10,9 @@ use filmcraft_geom::Vec2;
 use crate::effects::{apply_look, curve_lut, dec, enc, is_identity_curve, wheel_rgb};
 use crate::gpufx::FxOp;
 use crate::image::Image;
+use crate::nodes::color_extra::{
+    apply_color_extra, apply_track_matte, keyer_extra_fx_op, push_color_extra_ops,
+};
 use crate::nodes::node_fx_ops::{KEYER_OUT_ALPHA, KEYER_OUT_COMPOSITE, NodeFxOp, keyer_output_code};
 use crate::nodes::signals::modulated_scalar_add_scaled;
 use crate::nodes::transform_blend::apply_mask_alpha;
@@ -44,6 +47,7 @@ pub(crate) struct ColorGradeParams<'a> {
     pub curve_red: &'a [[f32; 2]],
     pub curve_green: &'a [[f32; 2]],
     pub curve_blue: &'a [[f32; 2]],
+    pub extra: &'a ColorGradeExtra,
 }
 
 fn lumetri_grade_op(p: &ColorGradeParams<'_>, size: [usize; 2], creative_on: bool) -> FxOp {
@@ -233,6 +237,7 @@ pub(crate) fn apply_color_grade(img: &mut Image, p: &ColorGradeParams<'_>) {
     for op in adv {
         op.apply(img);
     }
+    apply_color_extra(img, p.extra);
 }
 
 /// Biên dịch `DarkNode::ColorGrade` thành chuỗi [`FxOp`] chạy GPU.
@@ -272,6 +277,7 @@ pub(crate) fn push_color_grade_gpu_ops(
         curve_red,
         curve_green,
         curve_blue,
+        extra,
     } = node
     else {
         return;
@@ -314,6 +320,7 @@ pub(crate) fn push_color_grade_gpu_ops(
         curve_red,
         curve_green,
         curve_blue,
+        extra,
     };
     let use_lum = eff_exp.abs() > 1e-4
         || (*contrast - 1.0).abs() > 1e-4
@@ -339,6 +346,7 @@ pub(crate) fn push_color_grade_gpu_ops(
         });
     }
     push_advanced_color_ops(&p, ops);
+    push_color_extra_ops(extra, ops);
 }
 
 /// Tham số tách phông Pro của `Keyer` (`Ultra Keyer`).
@@ -365,8 +373,21 @@ pub(crate) struct KeyerProParams {
 }
 
 fn keyer_fx_op(p: &KeyerProParams, out_code: u8) -> FxOp {
+    if let Some(op) = keyer_extra_fx_op(p, out_code) {
+        return op;
+    }
     match p.mode {
-        KeyerMode::ChromaKey => FxOp::Node(NodeFxOp::ChromaKeyPro {
+        KeyerMode::LumaKey => FxOp::Node(NodeFxOp::LumaKey {
+            threshold: p.luma_threshold,
+            cutoff: p.luma_cutoff,
+            choke: p.choke,
+            soften: p.soften,
+            matte_contrast: p.matte_contrast,
+            invert_matte: p.invert_matte,
+            output: out_code,
+            px_scale: p.px_scale,
+        }),
+        _ => FxOp::Node(NodeFxOp::ChromaKeyPro {
             key_color: p.key_color,
             similarity: p.similarity,
             smoothness: p.smoothness,
@@ -383,21 +404,11 @@ fn keyer_fx_op(p: &KeyerProParams, out_code: u8) -> FxOp {
             output: out_code,
             px_scale: p.px_scale,
         }),
-        KeyerMode::LumaKey => FxOp::Node(NodeFxOp::LumaKey {
-            threshold: p.luma_threshold,
-            cutoff: p.luma_cutoff,
-            choke: p.choke,
-            soften: p.soften,
-            matte_contrast: p.matte_contrast,
-            invert_matte: p.invert_matte,
-            output: out_code,
-            px_scale: p.px_scale,
-        }),
     }
 }
 
-/// Biên dịch `DarkNode::Keyer` thành [`FxOp`] chạy GPU.
-pub(crate) fn push_keyer_gpu_op(node: &DarkNode, px_scale: f32, ops: &mut Vec<FxOp>) {
+/// Biên dịch `DarkNode::Keyer` thành [`FxOp`] chạy GPU (trả `None` với `TrackMatte` 2 đầu vào).
+pub(crate) fn push_keyer_gpu_op(node: &DarkNode, px_scale: f32, ops: &mut Vec<FxOp>) -> Option<()> {
     let DarkNode::Keyer {
         key_color,
         similarity,
@@ -418,8 +429,11 @@ pub(crate) fn push_keyer_gpu_op(node: &DarkNode, px_scale: f32, ops: &mut Vec<Fx
         luma_cutoff,
     } = node
     else {
-        return;
+        return Some(());
     };
+    if matches!(mode, KeyerMode::TrackMatte) {
+        return None;
+    }
     let p = KeyerProParams {
         key_color: *key_color,
         similarity: *similarity,
@@ -441,6 +455,7 @@ pub(crate) fn push_keyer_gpu_op(node: &DarkNode, px_scale: f32, ops: &mut Vec<Fx
         px_scale,
     };
     ops.push(keyer_fx_op(&p, keyer_output_code(*output)));
+    Some(())
 }
 
 pub(crate) fn apply_keyer(
@@ -449,6 +464,10 @@ pub(crate) fn apply_keyer(
     garbage_matte: Option<&Image>,
     need_matte_out: bool,
 ) -> Option<Image> {
+    if matches!(p.mode, KeyerMode::TrackMatte) {
+        let m = apply_track_matte(img, garbage_matte, p.invert_matte, p.spill_suppress >= 0.5);
+        return need_matte_out.then_some(m);
+    }
     let matte_out = if need_matte_out {
         let mut m = img.clone();
         keyer_fx_op(p, KEYER_OUT_ALPHA).apply(&mut m);

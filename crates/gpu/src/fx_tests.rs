@@ -1109,6 +1109,63 @@ fn node_fx_pro_keyer_and_distort_match_cpu_exactly() {
             },
             false,
         ),
+        (
+            "spherize",
+            NodeFxOp::Spherize { r: 18.0, cx: 32.0, cy: 24.0 },
+            false,
+        ),
+        (
+            "magnify",
+            NodeFxOp::Magnify {
+                cx: 32.0,
+                cy: 24.0,
+                mag: 1.8,
+                size: 14.0,
+                feather: 3.0,
+                opacity: 1.0,
+                square: false,
+            },
+            false,
+        ),
+        (
+            "emboss",
+            NodeFxOp::Emboss { dx: 1.5, dy: -1.5, contrast: 1.2, blend: 0.1, keep_color: false },
+            false,
+        ),
+        (
+            "color_emboss",
+            NodeFxOp::Emboss { dx: 1.5, dy: -1.5, contrast: 1.2, blend: 0.1, keep_color: true },
+            false,
+        ),
+        (
+            "bevel_alpha",
+            NodeFxOp::BevelAlpha { th: 2.0, lx: 0.7, ly: -0.7, intensity: 1.1 },
+            false,
+        ),
+        (
+            "rounded_crop",
+            NodeFxOp::RoundedCrop { l: 4.0, t: 4.0, r: 60.0, b: 44.0, rad: 8.0, feather: 2.0 },
+            false,
+        ),
+        (
+            "lens_flare",
+            NodeFxOp::LensFlare {
+                cx: 24.0,
+                cy: 18.0,
+                br: 0.9,
+                blend: 0.1,
+                size: 50.0,
+                color: [1.0, 0.8, 0.5],
+                lens: 1,
+                ghosts: 3,
+            },
+            false,
+        ),
+        (
+            "channel_blur_box",
+            NodeFxOp::ChannelBlurBox { ch: 0, r: 3, vertical: false, repeat: true },
+            false,
+        ),
     ];
 
     for (name, node_op, step_fn) in cases {

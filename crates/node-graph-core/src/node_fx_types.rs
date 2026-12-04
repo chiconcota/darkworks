@@ -2,13 +2,19 @@
 
 use serde::{Deserialize, Serialize};
 
-/// Kiểu hình khối cơ bản của `ShapeGenerator`
+pub use crate::color_grade_extra::ColorGradeExtra;
+pub use crate::transition_types::{TransitionDirection, TransitionType};
+
+/// Kiểu hình khối & dải chuyển sắc của `ShapeGenerator`
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum ShapeType {
     Rectangle,
     RoundedRectangle,
     Circle,
     SolidMatte,
+    LinearGradient,
+    RadialGradient,
+    FourColorGradient,
 }
 
 /// Căn lề văn bản cho `TextGenerator`
@@ -18,16 +24,6 @@ pub enum TextAlign {
     #[default]
     Center,
     Right,
-}
-
-/// Hướng chuyển cảnh cho `Transition`
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
-pub enum TransitionDirection {
-    #[default]
-    Left,
-    Right,
-    Up,
-    Down,
 }
 
 /// Chế độ đếm thời gian của `TimeDriver`
@@ -172,6 +168,7 @@ pub enum BlurType {
     BokehBloom,
     UnsharpMask,
     RadialZoom,
+    ChannelBlur,
 }
 
 /// Trục làm mờ cho `BlurSharpen` (`Gaussian` & `Box`)
@@ -183,7 +180,7 @@ pub enum BlurDimensions {
     Vertical,
 }
 
-/// Thuật toán biến dạng & stylize của `DistortLens`
+/// Thuật toán biến dạng, stylize, bóng đổ & ánh sáng của `DistortLens`
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum DistortType {
     Vignette,
@@ -199,27 +196,30 @@ pub enum DistortType {
     TurbulentDisplace,
     FindEdges,
     NoiseGrain,
+    Spherize,
+    Magnify,
+    Emboss,
+    ColorEmboss,
+    DropShadow,
+    LongShadow,
+    BevelAlpha,
+    AlphaStroke,
+    Glint,
+    VolumetricRays,
+    LensFlare,
+    RoughenEdges,
+    BrushStrokes,
 }
 
-/// Thuật toán chuyển cảnh của `Transition`
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-pub enum TransitionType {
-    CrossDissolve,
-    LinearWipe,
-    Slide,
-    Iris,
-    ZoomPush,
-    DipBlack,
-    DipWhite,
-    BlurDissolve,
-}
-
-/// Chế độ tách phông của `Ultra Keyer`
+/// Chế độ tách phông / tách kênh của `Ultra Keyer`
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub enum KeyerMode {
     #[default]
     ChromaKey,
     LumaKey,
+    ColorPass,
+    Extract,
+    TrackMatte,
 }
 
 /// Chế độ xuất kết quả của `Ultra Keyer`
@@ -233,6 +233,15 @@ pub enum KeyerOutput {
 
 pub(crate) fn default_tint_color() -> [f32; 4] {
     [1.0, 1.0, 1.0, 1.0]
+}
+pub(crate) fn default_black_color() -> [f32; 4] {
+    [0.0, 0.0, 0.0, 1.0]
+}
+pub(crate) fn default_half() -> f32 {
+    0.5
+}
+pub(crate) fn default_half_center() -> [f32; 2] {
+    [0.5, 0.5]
 }
 pub(crate) fn default_neutral_split_tint() -> [f32; 3] {
     [0.5, 0.5, 0.5]

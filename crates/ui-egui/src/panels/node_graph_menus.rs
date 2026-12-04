@@ -68,13 +68,7 @@ pub fn render_add_node_menu(ui: &mut Ui, state: &mut NodeGraphState) {
         }
         if ui.button("✂️ Crop / Mask").clicked() {
             state.push_undo();
-            state.snarl.insert_node(Pos2::new(200.0, 100.0), DarkNode::CropMask {
-                top: 0.0,
-                bottom: 0.0,
-                left: 0.0,
-                right: 0.0,
-                feather: 0.0,
-            });
+            state.snarl.insert_node(Pos2::new(200.0, 100.0), DarkNode::default_crop_mask());
             ui.close();
         }
         if ui.button("🎭 Blend / Mix (26 Modes)").clicked() {

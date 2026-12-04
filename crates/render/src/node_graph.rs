@@ -12,15 +12,15 @@ use filmcraft_project::{ClipId, Project, Sequence, TrackItem};
 use filmcraft_time::Tick;
 
 use crate::blend::composite;
-use crate::gpufx::FxOp;
 use crate::image::Image;
 use crate::nodes::color::{ColorGradeParams, KeyerProParams};
+use crate::nodes::transform_blend::TransitionRenderParams;
 use crate::nodes::{
-    apply_blur_sharpen, apply_color_grade, apply_distort, apply_keyer, apply_mask_alpha,
-    apply_transform, apply_transition, compute_audio_rms_map, count_wire_uses, map_blend,
-    modulated_scalar, modulated_scalar_add, modulated_scalar_add_scaled, modulated_scalar_mul,
-    modulated_scalar_override, modulated_vec2, modulated_vec2_add, render_shape, render_text,
-    resolve_video_input, take_or_clone_texture,
+    apply_blur_sharpen, apply_color_grade, apply_crop_mask, apply_distort, apply_keyer,
+    apply_mask_alpha, apply_transform, apply_transition, compute_audio_rms_map, count_wire_uses,
+    map_blend, modulated_scalar, modulated_scalar_add, modulated_scalar_add_scaled,
+    modulated_scalar_mul, modulated_scalar_override, modulated_vec2, modulated_vec2_add,
+    render_shape, render_text, resolve_video_input, take_or_clone_texture,
 };
 use crate::{RenderOptions, SourceProvider, output_size};
 
@@ -174,6 +174,11 @@ pub(crate) fn eval_doc_with_video_input(
                 stroke_width,
                 stroke_color,
                 feather,
+                color_2,
+                color_3,
+                color_4,
+                gradient_angle,
+                gradient_midpoint,
             } => {
                 let eff_pos = modulated_vec2_add(doc, sig_ctx, id, 0, *position);
                 Some(render_shape(
@@ -185,6 +190,11 @@ pub(crate) fn eval_doc_with_video_input(
                     *stroke_width,
                     *stroke_color,
                     *feather,
+                    *color_2,
+                    *color_3,
+                    *color_4,
+                    *gradient_angle,
+                    *gradient_midpoint,
                     w,
                     h,
                     scale_xy,
@@ -251,6 +261,7 @@ pub(crate) fn eval_doc_with_video_input(
                 curve_red,
                 curve_green,
                 curve_blue,
+                extra,
             } => {
                 let mut img = take_or_clone_texture(doc, &mut textures, &mut use_counts, id, 0, w, h);
                 let eff_exposure = modulated_scalar_add_scaled(doc, sig_ctx, id, 1, *exposure, 2.5);
@@ -284,6 +295,7 @@ pub(crate) fn eval_doc_with_video_input(
                         curve_red,
                         curve_green,
                         curve_blue,
+                        extra,
                     },
                 );
                 Some(img)
@@ -298,6 +310,7 @@ pub(crate) fn eval_doc_with_video_input(
                 repeat_edge,
                 bokeh_sides,
                 center,
+                channel_radii,
             } => {
                 let mut img = take_or_clone_texture(doc, &mut textures, &mut use_counts, id, 0, w, h);
                 let eff_radius = modulated_scalar_mul(doc, sig_ctx, id, 1, *radius);
@@ -312,6 +325,7 @@ pub(crate) fn eval_doc_with_video_input(
                     *repeat_edge,
                     *bokeh_sides,
                     *center,
+                    *channel_radii,
                     px_scale,
                 );
                 Some(img)
@@ -322,6 +336,9 @@ pub(crate) fn eval_doc_with_video_input(
                 radius,
                 center,
                 feather,
+                color,
+                angle_deg,
+                secondary,
             } => {
                 let mut img = take_or_clone_texture(doc, &mut textures, &mut use_counts, id, 0, w, h);
                 let eff_intensity = modulated_scalar(doc, sig_ctx, id, 1, *intensity);
@@ -333,6 +350,9 @@ pub(crate) fn eval_doc_with_video_input(
                     *radius,
                     eff_center,
                     *feather,
+                    *color,
+                    *angle_deg,
+                    *secondary,
                     time_sec,
                     px_scale,
                 );
@@ -433,26 +453,9 @@ pub(crate) fn eval_doc_with_video_input(
                 recycle_f32(img.px);
                 Some(res)
             }
-            DarkNode::CropMask {
-                top,
-                bottom,
-                left,
-                right,
-                feather,
-            } => {
+            DarkNode::CropMask { .. } => {
                 let mut img = take_or_clone_texture(doc, &mut textures, &mut use_counts, id, 0, w, h);
-                let x0 = (left.clamp(0.0, 1.0) * w as f32).min(w as f32);
-                let x1 = ((1.0 - right.clamp(0.0, 1.0)) * w as f32).max(x0);
-                let y0 = (top.clamp(0.0, 1.0) * h as f32).min(h as f32);
-                let y1 = ((1.0 - bottom.clamp(0.0, 1.0)) * h as f32).max(y0);
-                FxOp::Crop {
-                    x0,
-                    x1,
-                    y0,
-                    y1,
-                    feather: (*feather * px_scale).max(0.0),
-                }
-                .apply(&mut img);
+                apply_crop_mask(&mut img, &step.node, px_scale);
                 Some(img)
             }
             DarkNode::Blend { mode, opacity } => {
@@ -472,11 +475,27 @@ pub(crate) fn eval_doc_with_video_input(
                 progress,
                 feather,
                 direction,
+                color,
+                center,
+                seed,
             } => {
                 let a = take_or_clone_texture(doc, &mut textures, &mut use_counts, id, 0, w, h);
                 let b = take_or_clone_texture(doc, &mut textures, &mut use_counts, id, 1, w, h);
                 let prog = modulated_scalar_override(doc, sig_ctx, id, 2, *progress).clamp(0.0, 1.0);
-                let res = apply_transition(&a, &b, *transition_type, prog, *feather, *direction, px_scale);
+                let res = apply_transition(
+                    &a,
+                    &b,
+                    &TransitionRenderParams {
+                        ty: *transition_type,
+                        progress: prog,
+                        feather: *feather,
+                        direction: *direction,
+                        color: *color,
+                        center: *center,
+                        seed: *seed,
+                        scale: px_scale,
+                    },
+                );
                 recycle_f32(a.px);
                 recycle_f32(b.px);
                 Some(res)
@@ -528,3 +547,7 @@ pub(crate) fn eval_doc_with_video_input(
 #[cfg(test)]
 #[path = "node_graph_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "node_graph_tier_b_tests.rs"]
+mod tier_b_tests;

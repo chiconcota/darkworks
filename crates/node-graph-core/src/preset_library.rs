@@ -248,18 +248,36 @@ mod tests {
         assert!(!micro_fx_presets().is_empty());
 
         let mut ids = std::collections::HashSet::new();
+        let mut tr_types = std::collections::HashSet::new();
         for entry in all_embedded {
             assert!(ids.insert(entry.id.clone()), "Trùng ID preset: {}", entry.id);
             let plan = DagEvaluator::build_execution_plan(&entry.doc);
             assert!(plan.is_ok(), "Preset '{}' bị lỗi DAG: {:?}", entry.name, plan.err());
+            for n in &entry.doc.nodes {
+                if let crate::node::DarkNode::Transition { transition_type, .. } = n.node {
+                    tr_types.insert(std::mem::discriminant(&transition_type));
+                }
+            }
         }
+        for ty in crate::node_fx_types::TransitionType::ALL {
+            assert!(
+                tr_types.contains(&std::mem::discriminant(ty)),
+                "Thiếu Transition preset cho {:?}",
+                ty
+            );
+        }
+        assert_eq!(EMBEDDED_PRESETS.len(), 149, "Tổng số preset nhúng phải là 149");
     }
 
     #[test]
     fn search_aliases_and_categories_work() {
         let all = system_presets();
-        let lumetri_hits: Vec<_> = all.iter().filter(|e| e.matches_query("lumetri")).collect();
-        assert_eq!(lumetri_hits.len(), 18);
+        let color_lumetri_hits = color_grade_presets()
+            .into_iter()
+            .filter(|e| e.matches_query("lumetri"))
+            .count();
+        assert_eq!(color_lumetri_hits, 18);
+        assert!(all.iter().filter(|e| e.matches_query("lumetri")).count() >= 18);
 
         let sepia = all.iter().find(|e| e.name == "Sepia Tone").expect("Sepia Tone");
         assert!(sepia.matches_query("vintage"));

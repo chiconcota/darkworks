@@ -8,7 +8,7 @@ use filmcraft_time::Tick;
 
 use crate::Blend;
 use crate::gpufx::FxOp;
-use crate::nodes::signals::compute_audio_rms_map;
+use crate::nodes::audio_signals::compute_audio_rms_map;
 use crate::nodes::transform_blend::map_blend;
 use crate::nodes::{blur_distort, color, transform_blend};
 use crate::{RenderOptions, SourceProvider};
@@ -268,7 +268,7 @@ fn compile_chain_ops(
     for &id in chain {
         let entry = doc.node(id)?;
         match &entry.node {
-            DarkNode::Keyer { .. } => color::push_keyer_gpu_op(&entry.node, px_scale, &mut ops),
+            DarkNode::Keyer { .. } => color::push_keyer_gpu_op(&entry.node, px_scale, &mut ops)?,
             DarkNode::ColorGrade { .. } => {
                 color::push_color_grade_gpu_ops(doc, &sig_ctx, id, &entry.node, [lw, lh], &mut ops);
             }
@@ -289,7 +289,7 @@ fn compile_chain_ops(
                 [lw, lh],
                 (px_scale, time_sec),
                 &mut ops,
-            ),
+            )?,
             DarkNode::CropMask { .. } => {
                 transform_blend::push_crop_gpu_op(&entry.node, [lw, lh], px_scale, &mut ops);
             }
