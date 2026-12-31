@@ -119,13 +119,15 @@ impl KeyframeTrack {
     /// Đánh giá giá trị tại `time_sec` theo nội suy của từng mốc (dùng nội suy của mốc trái).
     #[must_use]
     pub fn evaluate(&self, time_sec: f64) -> f32 {
-        if self.points.is_empty() {
+        let Some(first) = self.points.first() else {
             return 0.0;
+        };
+        if time_sec <= first.time_sec {
+            return first.value;
         }
-        if time_sec <= self.points[0].time_sec {
-            return self.points[0].value;
-        }
-        let last = *self.points.last().expect("non-empty");
+        let Some(last) = self.points.last() else {
+            return 0.0;
+        };
         if time_sec >= last.time_sec {
             return last.value;
         }
@@ -165,18 +167,19 @@ impl KeyframeTrack {
     /// Đánh giá với tùy chọn lặp (`loop_repeat`) và giá trị mặc định khi rỗng.
     #[must_use]
     pub fn evaluate_with(&self, time_sec: f64, loop_repeat: bool, default_value: f32) -> f32 {
-        if self.points.is_empty() {
+        let Some(first) = self.points.first() else {
             return default_value;
-        }
-        let first = self.points[0].time_sec;
-        let last = self.points.last().expect("non-empty").time_sec;
-        if loop_repeat && last - first > 1e-9 {
-            let period = last - first;
-            let mut t = (time_sec - first) % period;
+        };
+        let Some(last) = self.points.last() else {
+            return default_value;
+        };
+        if loop_repeat && last.time_sec - first.time_sec > 1e-9 {
+            let period = last.time_sec - first.time_sec;
+            let mut t = (time_sec - first.time_sec) % period;
             if t < 0.0 {
                 t += period;
             }
-            self.evaluate(first + t)
+            self.evaluate(first.time_sec + t)
         } else {
             self.evaluate(time_sec)
         }

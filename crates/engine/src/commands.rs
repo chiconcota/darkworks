@@ -2224,8 +2224,11 @@ fn build() -> Vec<CommandSpec> {
                 Ok(Value::Null)
             }
         ),
-        cmd!("edit.rippleDeleteHead", "Ripple Delete Head Frame", ["Edit"], None, r#"{"clips":[id]?,"clip":id?}"#, has_selection, |s, p| {
-            // #1357: remove the head — from each selected clip's in point through the playhead —
+        cmd!("timeline.autoCutSilence", "Auto Cut Silence", ["Timeline", "Clip"], Some("Alt+Shift+C"),
+            r#"{"thresholdDb":-40.0?,"minSilence":0.5?,"padding":0.1?}"#,
+            has_seq, |s, p| crate::auto_cut::auto_cut(s, p)
+        ),
+        cmd!("edit.rippleDeleteHead", "Ripple Delete Head Frame", ["Edit"], None, r#"{"clips":[id]?,"clip":id?}"#, has_selection, |s, p| {            // #1357: remove the head — from each selected clip's in point through the playhead —
             // and ripple the sequence closed. Linked clips ripple as one group (the engine's
             // group trim moves every member's in point by one delta and shifts the synced
             // tracks once). The playhead past every member's out point deletes the group whole.
