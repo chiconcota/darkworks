@@ -1,9 +1,17 @@
 # SỔ BÀN GIAO TIẾN ĐỘ CA KÍP: DARKWORKS (checkpoint.md)
-@project: DARKWORKS | @phòng_ban: Node Graph & Preset Library Browser | @status: 🟢 Hoàn Thành Phase 3 — Tầng B1/B2 (`149` System Presets, `49/49` Transitions, Chuẩn `1 Main + 1 Folder` & Sửa Lỗi GUI)
-@session_end: 2026-12-04 | @next_session_focus: Xin phép Commit Tầng B1/B2 ➔ Bước sang Giai đoạn 4 (Vello Canvas 2D GPU, KeyframeCurve, Transform Handles + Multi-Branch GPU DAG `Task 4.8`)
+@project: DARKWORKS | @phòng_ban: Node Graph & Preset Library Browser | @status: 🟢 Phase 4.5/4.6/4.7 + Phase 5.1/5.5 đã nghiệm thu; 🟡 Phase 6.1 Export HEVC/AV1 đang chạy
+@session_end: 2026-12-31 | @next_session_focus: Phase 4 còn lại (Vello Canvas 2D `Task 4.1`–`4.4`, Transform Handles + Pen Mask `Task 4.7`, Multi-Branch GPU DAG `Task 4.8`) & Phase 5.6 Workflow Graph
 
 > Sổ ghi chép bàn giao công việc giữa các phiên làm việc của AI.  
 > Khi mở phiên mới (`/start_session`), nhân viên đọc file này để nắm tiến độ dở dang trong 3 giây.
+
+---
+
+## 0. TÓM TẮT PHIÊN 2026-12-31 (Phase 4.5/4.6/4.7 + Phase 5.1/5.5)
+- **Đã commit:** `9277faf` (Keyframe + `KeyframeCurve` Node, `NodeGraphDoc.keyframes`), `bdb2bd9` (Ẩn `Effects`/`EffectControls`, workspace Editing dùng `NodeGraph` + `NodeLibrary`), `8e53431` (`timeline.autoCutSilence`), `93f992e` (Áp keyframe ở GPU path `gpu_plan::compile_chain_ops`).
+- **Kiến trúc mới:** `KeyframeTrack`/`KeyframePoint`/`NodeKeyframeSet` (6 chế độ nội suy) + `apply_keyframe_overrides` (dot-notation `position.x`/`scale`/`opacity`...); `DarkNode::KeyframeCurve` (Scalar, `Absolute`/`Normalized01`); `crates/engine/src/auto_cut.rs` (`timeline.autoCutSilence` RMS/dB, 1 bước Undo, giữ FX clip).
+- **Test:** `darkworks-node-graph-core` 18 pass; `filmcraft-render` 306 pass; `filmcraft-engine auto_cut` 3 pass; clippy sạch.
+- **Còn tồn đọng Phase 4–7 (chờ phiên sau):** Vello (chặn `crates.io` rate-limit), Transform Handles → `Transform2D`, Multi-Branch GPU DAG, Workflow Graph (5.6), AI Visual (5.3, chờ model ONNX), Phase 7 (post-milestone).
 
 ---
 

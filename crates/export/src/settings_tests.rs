@@ -1383,7 +1383,7 @@ fn a_time_left_reads_like_a_clock() {
 }
 
 #[test]
-fn av1_is_an_mp4_format_that_needs_a_registered_encoder() {
+fn av1_is_an_mp4_format_with_a_builtin_encoder() {
     for name in ["av1", "AV1", "av01"] {
         assert_eq!(Format::from_name(name), Some(Format::Av1), "{name}");
     }
@@ -1407,17 +1407,13 @@ fn av1_is_an_mp4_format_that_needs_a_registered_encoder() {
     assert!(e.to_string().contains("two-pass"), "{e}");
     let e = ExportSettings { bitrate_mode: BitrateMode::Crf, ..a.clone() }.validate().unwrap_err();
     assert!(e.to_string().contains("no CRF mode"), "{e}");
-    assert!(!Format::Av1.has_builtin_encoder());
-    assert!(!available(Format::Av1), "nothing registered an encoder for it");
-    let (p, seq, m) = matte([0.0, 0.0, 1.0, 1.0], 160, 96, None);
-    let sc = Scratch::new("av1-missing");
-    let err = export(&p, seq, &ExportSettings { path: sc.path("x.mp4"), include_audio: false, ..a.clone() }, &m, &Progress::default()).unwrap_err().to_string();
-    assert!(err.contains("AV1") && err.contains("encoder not available"), "{err}");
+    // the clean-room AV1 encoder is built in, so the format is always offered
+    assert!(Format::Av1.has_builtin_encoder());
+    assert!(available(Format::Av1), "the built-in AV1 encoder is there");
 }
 
 #[test]
-fn h265_is_a_format_that_needs_a_registered_encoder() {
-    use std::sync::atomic::{AtomicBool, Ordering};
+fn h265_is_a_format_with_a_builtin_encoder() {
     // names, ids, files and serialized settings
     for name in ["hevc", "H.265", "h265", "HVC1", "x265"] {
         assert_eq!(Format::from_name(name), Some(Format::Hevc), "{name}");
@@ -1447,26 +1443,10 @@ fn h265_is_a_format_that_needs_a_registered_encoder() {
     let e = ExportSettings { bitrate_mode: BitrateMode::Crf, ..h.clone() }.validate().unwrap_err();
     assert!(e.to_string().contains("CRF"), "{e}");
 
-    // formats with a built-in encoder are always available; this one only when a registered probe says so
+    // formats with a built-in encoder are always available; the clean-room H.265 encoder is one
     assert!(Format::ALL.iter().filter(|f| f.has_builtin_encoder()).all(|f| available(*f)));
-    assert!(!Format::Hevc.has_builtin_encoder());
-    static HERE: AtomicBool = AtomicBool::new(false);
-    fn probe() -> bool {
-        HERE.load(Ordering::SeqCst)
-    }
-    assert!(!available(Format::Hevc), "nothing registered an encoder for it");
-    // and an export says so, honestly
-    let (p, seq, m) = matte([0.0, 0.0, 1.0, 1.0], 160, 90, None);
-    let sc = Scratch::new("h265-missing");
-    let err = export(&p, seq, &ExportSettings { path: sc.path("x.mp4"), include_audio: false, ..h.clone() }, &m, &Progress::default()).unwrap_err().to_string();
-    assert!(err.contains("H.265") && err.contains("encoder not available"), "{err}");
-    register_format_probe(Format::Hevc, probe);
-    register_format_probe(Format::Hevc, probe); // the same probe twice is harmless
-    assert!(!available(Format::Hevc));
-    HERE.store(true, Ordering::SeqCst);
-    assert!(available(Format::Hevc));
-    HERE.store(false, Ordering::SeqCst);
-    assert!(!available(Format::Hevc));
+    assert!(Format::Hevc.has_builtin_encoder());
+    assert!(available(Format::Hevc), "the built-in H.265 encoder is there");
 }
 
 #[test]

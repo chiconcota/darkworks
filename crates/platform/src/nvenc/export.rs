@@ -4,10 +4,8 @@
 //! - H.264: it takes an export only when Export ▸ Hardware encoding is Auto and NVENC can do what
 //!   the settings ask; otherwise it returns `None` and the software encoder runs, exactly as before.
 //! - H.265 (HEVC Main 8-bit 4:2:0 SDR BT.709, or Main 10 HDR: 10-bit 4:2:0, BT.2020, PQ or HLG, limited
-//!   range; progressive): there is no software encoder, so the Hardware encoding toggle does not apply
-//!   (as with VideoToolbox) and choosing the format is the opt-in. The export crate hands HDR pictures
-//!   over (`EncoderFrame::hdr`) only where [`super::hevc_hdr_available`] said this GPU has a 10-bit
-//!   encoder, otherwise an HDR sequence is tone-mapped to SDR as before. What NVENC cannot do
+//!   range; progressive): the built-in software encoder is the baseline (Main 8-bit), and NVENC
+//!   adds a faster hardware path where the driver has it (as with VideoToolbox). What NVENC cannot do
 //!   (interlaced, two-pass, non-square pixels, 10-bit on a GPU without it, sizes outside its
 //!   limits...) is counted as declined and ends the export with an error that says why; when this
 //!   machine has no HEVC encoder at all, [`filmcraft_export::available`] says so and the factory
@@ -220,7 +218,12 @@ fn config(format: Format, w: u32, h: u32, rate: FrameRate, s: &ExportSettings) -
 /// The Export encoder factory (see the module documentation).
 pub fn factory(format: Format, w: u32, h: u32, rate: FrameRate, s: &ExportSettings) -> Option<Result<Box<dyn VideoEncoder>>> {
     if format == Format::Hevc {
-        // H.265 through NVENC is Windows-only for now; on Linux this backend takes H.264 only
+        // H.265 through NVENC is Windows-only for now; on Linux this backend takes H.264 only.
+        // With Hardware encoding Off the built-in software encoder is the baseline, so the
+        // hardware path declines and the software encoder runs.
+        if s.hardware_encoding != HardwareEncoding::Auto {
+            return None;
+        }
         return if cfg!(target_os = "windows") { hevc_factory(w, h, rate, s) } else { None };
     }
     factory_with(format, w, h, rate, s, |cfg| open(cfg, &Signal::default()))
@@ -366,7 +369,7 @@ mod tests {
             assert_eq!(config(Format::Hevc, 1280, 720, FrameRate::FPS_24, &hdr).unwrap().profile, Profile::HevcMain10);
             assert!(config(Format::H264, 1280, 720, FrameRate::FPS_24, &ExportSettings { format: Format::H264, ..hdr }).is_err());
         }
-        // the Hardware encoding toggle does not matter for HEVC (it has no software encoder)
+        // HEVC takes the export even with Hardware encoding Off: the software encoder is the baseline
         let off = ExportSettings { hardware_encoding: HardwareEncoding::Off, ..ok.clone() };
         assert!(config(Format::Hevc, 1280, 720, FrameRate::FPS_24, &off).is_ok());
         for (what, s) in [

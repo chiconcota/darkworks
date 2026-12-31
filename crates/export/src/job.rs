@@ -238,10 +238,10 @@ fn software_fallback(settings: &ExportSettings, venc: &dyn VideoEncoder, decline
 ///
 /// A factory answers in one of three ways: it takes the export (`Some(Ok(..))`), it is not its
 /// job (`None`), or it is its job and it failed (`Some(Err(..))`). **A failure must not stop the
-/// walk.** For H.264 the software encoder is the documented fallback ("Hardware encoding: Auto …
-/// otherwise the software encoder"), and for H.265 there is no software encoder at all, so the
-/// next factory may be the only one that can take the export. When no factory takes it, the
-/// first failure is what the user is told — the same message as before.
+/// walk.** For H.264 and H.265 the software encoder is the documented fallback ("Hardware encoding:
+/// Auto … otherwise the software encoder"), and for AV1 the built-in software encoder is the
+/// baseline. When no factory takes the format, the first failure is what the user is told — the
+/// same message as before.
 fn pick_encoder(
     factories: &[EncoderFactory],
     format: Format,

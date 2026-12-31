@@ -21,10 +21,11 @@ fn the_probe_runs_once_and_registers_the_format() {
     assert_eq!(first, again);
     assert!(warm < Duration::from_millis(50), "the answer is cached: {warm:?}");
 
-    // `register` makes `available(Hevc)` follow the probe; registering again changes nothing
-    assert!(!filmcraft_export::available(Format::Hevc) || first);
+    // `register` makes the probe answer cached; `available(Hevc)` is always true because the
+    // built-in software H.265 encoder is the baseline (NVENC only adds a faster path)
+    assert!(filmcraft_export::available(Format::Hevc), "the built-in software H.265 encoder is always available");
     filmcraft_platform::register();
     filmcraft_platform::register();
-    assert_eq!(filmcraft_export::available(Format::Hevc), first);
+    assert!(filmcraft_export::available(Format::Hevc));
     assert!(filmcraft_export::available(Format::H264));
 }

@@ -47,9 +47,9 @@ fn hardware_settings() -> ExportSettings {
     ExportSettings { format: Format::H264, hardware_encoding: HardwareEncoding::Auto, bitrate_kbps: 8_000, keyframe_distance: Some(30), ..Default::default() }
 }
 
-/// H.265 needs no opt-in: choosing the format is the opt-in.
+/// H.265: Auto opts the hardware path in; Off falls to the built-in software encoder.
 fn hevc_settings() -> ExportSettings {
-    ExportSettings { format: Format::Hevc, bitrate_kbps: 6_000, keyframe_distance: Some(30), ..Default::default() }
+    ExportSettings { format: Format::Hevc, hardware_encoding: HardwareEncoding::Auto, bitrate_kbps: 6_000, keyframe_distance: Some(30), ..Default::default() }
 }
 
 /// The hardware encoder for the settings, or `None` (skip) when this machine has none.
@@ -669,8 +669,9 @@ fn hevc_declines_what_the_hardware_path_does_not_take() {
 #[test]
 fn hevc_format_follows_the_machine() {
     filmcraft_platform::register();
-    // the format list asks `available`: it must agree with the probe
-    assert_eq!(filmcraft_export::available(Format::Hevc), hevc_available());
+    // the built-in software H.265 encoder is the baseline, so HEVC is always available (the
+    // VideoToolbox probe only adds a faster path)
+    assert!(filmcraft_export::available(Format::Hevc), "the built-in software H.265 encoder is available everywhere");
     let s = hevc_settings();
     // no hardware flag needed, but nothing else is taken by this factory
     assert_eq!(videotoolbox_encoder_factory(Format::Hevc, W, H, FPS, &s).is_some(), hevc_available());

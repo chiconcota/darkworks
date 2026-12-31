@@ -15,7 +15,7 @@ craft-jpeg = { git = "https://github.com/storytold/craft-libs", rev = "2e686d966
 craft-exr = { workspace = true }
 craft-tga = { workspace = true }
 craft-dpx = { workspace = true }
-craft-video = { workspace = true }
+craft-video = { workspace = true, features = ["hevc-encode", "av1-encode"] }
 filmcraft-time = { workspace = true }
 filmcraft-frame = { workspace = true }
 filmcraft-color = { workspace = true }

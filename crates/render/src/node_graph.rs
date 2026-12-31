@@ -165,12 +165,12 @@ pub(crate) fn eval_doc_with_video_input(
         let id = step.node_id;
         // Task 4.5: nếu node có keyframe tham số, clone node và ghi đè tham số theo `time_sec`.
         let mut keyframed: Option<DarkNode> = None;
-        if let Some(kfs) = doc.keyframes.get(&id) {
-            if !kfs.is_empty() {
-                let mut n = step.node.clone();
-                if darkworks_node_graph_core::apply_keyframe_overrides(&mut n, kfs, time_sec) {
-                    keyframed = Some(n);
-                }
+        if let Some(kfs) = doc.keyframes.get(&id)
+            && !kfs.is_empty()
+        {
+            let mut n = step.node.clone();
+            if darkworks_node_graph_core::apply_keyframe_overrides(&mut n, kfs, time_sec) {
+                keyframed = Some(n);
             }
         }
         let node_ref: &DarkNode = keyframed.as_ref().unwrap_or(&step.node);

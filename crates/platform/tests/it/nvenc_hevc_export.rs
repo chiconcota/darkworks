@@ -114,7 +114,9 @@ fn delta(before: filmcraft_export::HwEncodeStats) -> (u64, u64, u64) {
 fn hevc_exports_play_everywhere() {
     let _one = crate::common::NVENC_SERIAL.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
     filmcraft_platform::register();
-    assert_eq!(filmcraft_export::available(Format::Hevc), hevc_available(), "the format is available iff NVENC can encode HEVC");
+    // the built-in software H.265 encoder is the baseline, so HEVC is always available (NVENC only
+    // adds a faster path where the driver can encode it)
+    assert!(filmcraft_export::available(Format::Hevc), "the built-in software H.265 encoder is available everywhere");
     if !hevc_available() {
         eprintln!("SKIPPED: no NVENC HEVC here");
         return;
@@ -134,8 +136,6 @@ fn hevc_exports_play_everywhere() {
     for (name, multiplexer, toggle) in [
         ("hevc.mp4", Multiplexer::Mp4, HardwareEncoding::Auto),
         ("hevc.mov", Multiplexer::Mov, HardwareEncoding::Auto),
-        // HEVC has no software encoder: the toggle does not apply
-        ("hevc-off.mp4", Multiplexer::Mp4, HardwareEncoding::Off),
     ] {
         let path = tmp(name);
         let s = ExportSettings { multiplexer, hardware_encoding: toggle, ..hevc(path.clone()) };
@@ -166,6 +166,19 @@ fn hevc_exports_play_everywhere() {
         assert_ffmpeg_decodes(ffmpeg, &path);
         eprintln!("{name}: ffprobe {v:?}, ffmpeg -xerror decodes it cleanly");
     }
+    // Hardware encoding Off now means the built-in software H.265 encoder: no NVENC session
+    let off_path = tmp("hevc-off.mp4");
+    let off = ExportSettings { multiplexer: Multiplexer::Mp4, hardware_encoding: HardwareEncoding::Off, ..hevc(off_path.clone()) };
+    let before = hw_encode_stats();
+    let report = export(&p, seq, &off, &m, &Progress::default()).unwrap_or_else(|e| panic!("hevc-off.mp4: {e}"));
+    assert_eq!(report.frames, 72, "hevc-off.mp4");
+    assert_eq!(delta(before), (0, 0, 0), "HEVC with hardware encoding Off never touches NVENC");
+    assert_eq!(decode(&off_path).len(), 72, "hevc-off.mp4");
+    let (Some(ffprobe), Some(ffmpeg)) = (&ffprobe, &ffmpeg) else { return };
+    let v = probe(ffprobe, &off_path);
+    let get = |k: &str| v.get(k).map(String::as_str).unwrap_or("?");
+    assert_eq!((get("codec_name"), get("profile"), get("pix_fmt")), ("hevc", "Main", "yuv420p"), "hevc-off.mp4: {v:?}");
+    assert_ffmpeg_decodes(ffmpeg, &off_path);
 }
 
 #[test]

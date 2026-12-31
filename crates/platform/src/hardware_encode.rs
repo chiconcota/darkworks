@@ -24,7 +24,7 @@ use crate::videotoolbox_encode::{ParamSets, VtCodec, VtConfig, VtEncoder, VtInpu
 /// The hardware encoder's configuration for an export, or why it is not used for it.
 pub fn config_for(w: u32, h: u32, rate: FrameRate, s: &ExportSettings) -> Result<VtConfig, String> {
     let hevc = s.format == Format::Hevc;
-    if !hevc && s.hardware_encoding != HardwareEncoding::Auto {
+    if s.hardware_encoding != HardwareEncoding::Auto {
         return Err("hardware encoding is off".into());
     }
     if s.format.is_mxf() {
@@ -131,7 +131,7 @@ pub fn videotoolbox_encoder_factory(
 ) -> Option<filmcraft_export::Result<Box<dyn VideoEncoder>>> {
     let name = match format {
         Format::H264 if s.hardware_encoding == HardwareEncoding::Auto => "H.264",
-        Format::Hevc => "HEVC",
+        Format::Hevc if s.hardware_encoding == HardwareEncoding::Auto => "HEVC",
         _ => return None,
     };
     let config = match config_for(w, h, rate, s) {

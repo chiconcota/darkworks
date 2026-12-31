@@ -550,6 +550,11 @@ pub(crate) fn h264_factory(format: Format, w: u32, h: u32, rate: FrameRate, s: &
     )
 }
 
+/// H.265 and AV1 software encoders (see [`hevc_av1`]).
+#[path = "hevc_av1.rs"]
+mod hevc_av1;
+pub(crate) use hevc_av1::{av1_factory, hevc_factory};
+
 #[cfg(test)]
 mod mjpeg_adapter_tests {
     use super::*;
@@ -576,3 +581,4 @@ mod mjpeg_adapter_tests {
         }
     }
 }
+

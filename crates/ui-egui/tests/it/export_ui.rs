@@ -284,17 +284,19 @@ fn h265_shows_the_h264_family_controls_without_the_h264_only_ones() {
     ] {
         assert!(d.has(id), "H.265: {id}");
     }
-    // Main is its only profile, the level is the encoder's choice, and hardware is the only encoder
-    for id in ["export.video.profile", "export.video.level", "export.video.hardwareEncoding"] {
+    // Main is its only profile and the level is the encoder's choice; the hardware-encoding toggle
+    // applies now that HEVC has a built-in software encoder (Auto = hardware first)
+    for id in ["export.video.profile", "export.video.level"] {
         assert!(!d.has(id), "H.265 has no {id}");
     }
+    assert!(d.has("export.video.hardwareEncoding"), "HEVC has a software baseline, so the toggle applies");
     let sum = d.ok("ui.elements", json!({"prefix": "export.summary"}))[0]["label"].as_str().unwrap().to_string();
     assert!(sum.contains("HEVC Main") && sum.contains("Target 20.00 Mbps"), "{sum}");
-    // headless there is no hardware encoder: H.265 says so where the format is chosen (a preset
-    // can still name it), and its entry in the Format list is greyed out with the same reason
-    assert!(!filmcraft_engine::export::available(Format::Hevc), "no NVENC / VideoToolbox probe is registered here");
-    let why = d.ok("ui.elements", json!({"prefix": "export.format.unavailable"}))[0]["label"].as_str().unwrap().to_string();
-    assert!(why.contains("hardware encoder") && why.contains("H.265") && why.contains("H.264 or ProRes"), "{why}");
+    // the built-in software H.265 encoder is the baseline: HEVC is always available, so its
+    // Format-list entry is enabled and no "unavailable" reason is shown even without a hardware
+    // encoder (NVENC / VideoToolbox) on this machine
+    assert!(filmcraft_engine::export::available(Format::Hevc), "the built-in software H.265 encoder is available everywhere");
+    assert!(!d.has("export.format.unavailable"), "HEVC has a software encoder, so it is never greyed out");
     d.click("export.format");
     let hevc = Format::ALL.iter().position(|f| *f == Format::Hevc).unwrap();
     let entries = d.ok("ui.elements", json!({"prefix": format!("export.format.option.{hevc}")}));

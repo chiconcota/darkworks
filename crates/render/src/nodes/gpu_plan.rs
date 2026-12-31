@@ -270,12 +270,12 @@ fn compile_chain_ops(
         // Task 4.5: áp keyframe tham số (nếu có) trước khi biên dịch FxOp GPU, để
         // preview GPU hiển thị đúng giá trị đã keyframe tại playhead.
         let mut keyframed: Option<DarkNode> = None;
-        if let Some(kfs) = doc.keyframes.get(&id) {
-            if !kfs.is_empty() {
-                let mut n = entry.node.clone();
-                if darkworks_node_graph_core::apply_keyframe_overrides(&mut n, kfs, time_sec) {
-                    keyframed = Some(n);
-                }
+        if let Some(kfs) = doc.keyframes.get(&id)
+            && !kfs.is_empty()
+        {
+            let mut n = entry.node.clone();
+            if darkworks_node_graph_core::apply_keyframe_overrides(&mut n, kfs, time_sec) {
+                keyframed = Some(n);
             }
         }
         let node_ref: &DarkNode = keyframed.as_ref().unwrap_or(&entry.node);

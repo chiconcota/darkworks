@@ -204,7 +204,11 @@ impl Format {
     /// Whether the crate carries an encoder for the format; the others need one registered at runtime
     /// ([`register_format_probe`]).
     pub fn has_builtin_encoder(self) -> bool {
-        !matches!(self, Format::Hevc | Format::Av1)
+        // Every format has a built-in encoder: the software H.264 / H.265 / AV1 and the QuickTime
+        // codecs (ProRes, DNxHR, APV, Motion-JPEG), the numbered still writers and the audio
+        // writers. Hardware encoders register their factories and probes at runtime; `available()`
+        // consults a registered probe for a format without one (none today).
+        true
     }
     /// Sound without picture: Waveform Audio, AIFF, AAC Audio, MP3 and FLAC.
     pub fn is_audio_only(self) -> bool {
