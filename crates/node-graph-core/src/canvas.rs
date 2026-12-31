@@ -58,18 +58,13 @@ pub enum CanvasShape {
 }
 
 /// Horizontal alignment of a text run.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum CanvasTextAlign {
+    #[default]
     Left,
     Center,
     Right,
-}
-
-impl Default for CanvasTextAlign {
-    fn default() -> Self {
-        Self::Left
-    }
 }
 
 /// A text run laid out with cosmic-text and filled as vector outlines.

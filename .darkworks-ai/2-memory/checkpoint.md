@@ -1,14 +1,21 @@
 # SỔ BÀN GIAO TIẾN ĐỘ CA KÍP: DARKWORKS (checkpoint.md)
-@project: DARKWORKS | @phòng_ban: Node Graph & Canvas 2D | @status: 🟢 Phase 4 (4.1–4.4 Canvas 2D, 4.7 PenMask + Transform2D) + Phase 5.6 Workflow Graph đã nghiệm thu | 🟡 Còn Phase 5.3 (AI Visual, chờ ONNX) + Task 4.8 (Multi-Branch GPU DAG, hoãn có chủ đích)
-@session_end: 2026-12-31 | @next_session_focus: Phase 7 (post-milestone docs/release), Task 4.8 nếu còn thời gian, Phase 5.3 khi có network/model ONNX
+@project: DARKWORKS | @phòng_ban: Node Graph & Canvas 2D | @status: 🟢 Phase 4 (4.1–4.4 Canvas 2D, 4.7 PenMask + Transform2D) + Phase 5.6 Workflow Graph đã nghiệm thu — **Release v0.3.0 đã publish** | 🟡 Còn Phase 5.3 (AI Visual, chờ ONNX) + Task 4.8 (Multi-Branch GPU DAG, hoãn có chủ đích) + **nối UI ActionNode (WIP)**
+@session_end: 2026-12-31 | @next_session_focus: Nối UI ActionNode (palette + nút RUN → `workflow.runAction`), Task 4.8 nếu còn thời gian, Phase 5.3 khi có network/model ONNX
 
 > Sổ ghi chép bàn giao công việc giữa các phiên làm việc của AI.
 > Khi mở phiên mới (`/start_session`), nhân viên đọc file này để nắm tiến độ dở dang trong 3 giây.
 
 ---
 
-## 0. TÓM TẮT PHIÊN 2026-12-31 (Phase 4.1–4.4 + 4.7 + 5.6)
-- **Đã commit (4 commit, CHƯA PUSH):** `f3ac6a9` (Transform2D handles + `nodeGraph.setParam`), `6548bb8` (PenMask node), `f9b1ee0` (`workflow.runAction`), `8648234` (Canvas 2D generator via Vello + cosmic-text). Origin đang ở `a65b1d9` (v0.2.0).
+## 0. TÓM TẮT PHIÊN 2026-12-31 (Phase 4.1–4.4 + 4.7 + 5.6 + Release v0.3.0)
+- **Đã commit & PUSH (6 commit):** `f3ac6a9` (Transform2D handles + `nodeGraph.setParam`), `6548bb8` (PenMask node), `f9b1ee0` (`workflow.runAction`), `8648234` (Canvas 2D generator via Vello + cosmic-text), `53c65d8` (docs Phase 7), `22a14c0`+`50b4b41` (bump v0.3.0 + Cargo.lock). Origin `main` = `50b4b41`.
+- **Release v0.3.0:** Tag `v0.3.0` đã push, GitHub Release publish (kèm binary `darkworks` 90MB), changelog 3 tầng. `cargo build --release --bin darkworks` PASS (7m08s). Binary chạy được (VA-API AMD Radeon phát hiện, window loop sống).
+- **Fix cuối phiên:** `CanvasTextAlign` bỏ `impl Default` thủ công → `#[derive(Default)] + #[default]` (sửa lỗi `clippy -D warnings: derivable_impls`).
+- **Kiến trúc mới:** `crates/canvas-renderer` (`filmcraft-canvas` — vello_cpu + cosmic-text + swash), `DarkNode::Canvas2D`, `DarkNode::PenMask`, `workflow.runAction` (`ActionScope`), `nodeGraph.setParam` + Transform2D handles.
+- **Test:** canvas-renderer 3 pass; node-graph-core 18 pass; render 302 pass; engine 922 pass (4 fail pre-existing shortcuts/project_tools — có từ base, không do phiên này); clippy `-D warnings` sạch; `cargo check --workspace --all-targets` xanh.
+- **Hoãn có chủ đích — Task 4.8 Multi-Branch GPU DAG:** CPU path `eval_doc_with_video_input` đã là DAG đầy đủ (textures HashMap + `count_wire_uses` + `take_or_clone_texture` xử lý Garbage Matte, Blend 2-input, Transition, Mask). Nâng GPU path cần refactor lớn `FxStage`/`FxJob`/`LayerFx` — rủi ro phá 302 render tests.
+- **Chặn — Phase 5.3 AI Face Swap / Rembg (ONNX qua `ort`):** cần GBs model + runtime; infeasible nếu không có network ổn định.
+- **WIP đã revert (chuyển phiên sau):** nối UI ActionNode (palette button + `default_action_node` + field `action_request` trên `DarkworksViewer`) — revert để repo sạch vì `action_request` chưa được đọc (dead_code khi clippy -D warnings). **Phiên sau:** thêm `action_request` vào `DarkworksViewer`, thread `&mut Option<NodeId>` qua `render_node_body_for` → `transition::render`, xử lý deferred sau `SnarlWidget::show` (save snarl → `nodeGraph.setOnClip` → `workflow.runAction`).
 - **Canvas 2D (Phase 4.1–4.4):** Crate mới `crates/canvas-renderer` (`filmcraft-canvas`) render `CanvasScene` bằng **vello_cpu** (CPU rasterizer) + **cosmic-text** (layout) + **swash** (glyph outlines) → khung premultiplied linear RGBA f32 đúng định dạng `Image`. `CanvasScene`/`CanvasShape`/`CanvasText` nằm ở `darkworks-node-graph-core::canvas` (thuần data, serde cho `project.json`); `DarkNode::Canvas2D` là generator thuần (0 input / 1 texture output), CPU eval arm trong `filmcraft-render`, GPU plan fallback CPU.
 - **PenMask (Task 4.7):** `DarkNode::PenMask` vẽ đa giác tự do → alpha matte qua `filmcraft_render::mask::coverage` (nonzero winding), có feather/opacity/invert/closed, UI controls + viewer pins.
 - **Transform2D (Task 4.7):** `nodeGraph.setParam` + `transform_node.rs` handles nối Program Monitor.
@@ -50,7 +57,6 @@
 ---
 
 ## 4. KẾ HOẠCH BÀN GIAO CA KẾ TIẾP (NEXT ACTIONS CHECKLIST)
-- [ ] **1. Push 4 commit phiên này** sau khi Người Dùng xác nhận (hoặc đóng gói Phase 7 trước).
-- [ ] **2. Phase 7 (post-milestone):** cập nhật `system_map.md`, `decision-log.md`, `3-modules/canvas-renderer/architecture.md` (đã tạo nếu chưa), chốt master-plan.
-- [ ] **3. Task 4.8 (nếu còn thời gian & Người Dùng đồng ý):** refactor `FxStage`/`FxJob`/`LayerFx` cho op 2-input + matte texture pool — đã hoãn có chủ đích để tránh rủi ro phá 302 render tests.
-- [ ] **4. Phase 5.3 (khi có network + model ONNX):** AI Face Swap / Rembg qua `ort`.
+- [ ] **1. Nối UI ActionNode (Workflow):** thêm mục "⚡ Action Node" vào palette (`viewer.rs`), `default_action_node` (`node_methods.rs`), field `action_request: Option<NodeId>` trên `DarkworksViewer`, thread `&mut Option<NodeId>` qua `node_controls::render_node_body_for` → `transition::render`, và xử lý deferred trong `node_graph.rs::show` sau `SnarlWidget::show` (save snarl → `nodeGraph.setOnClip` → `workflow.runAction` với `{clip: bound_clip_id, node: node_id.0}`).
+- [ ] **2. Task 4.8 (nếu còn thời gian & Người Dùng đồng ý):** refactor `FxStage`/`FxJob`/`LayerFx` cho op 2-input + matte texture pool — đã hoãn có chủ đích.
+- [ ] **3. Phase 5.3 (khi có network + model ONNX):** AI Face Swap / Rembg qua `ort`.
