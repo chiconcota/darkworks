@@ -1,17 +1,19 @@
 # SỔ BÀN GIAO TIẾN ĐỘ CA KÍP: DARKWORKS (checkpoint.md)
-@project: DARKWORKS | @phòng_ban: Node Graph & Preset Library Browser | @status: 🟢 Phase 4.5/4.6/4.7 + Phase 5.1/5.5 + Phase 6.1 đã nghiệm thu; 🟡 Phase 6.3 Release đang chạy
-@session_end: 2026-12-31 | @next_session_focus: Phase 6.3 Release (tag + binary + GitHub Release) & Phase 7 (post-milestone)
+@project: DARKWORKS | @phòng_ban: Node Graph & Preset Library Browser | @status: 🟢 Phase 4.5/4.6/4.7 + Phase 5.1/5.5 + Phase 6.1/6.2/6.3 đã nghiệm thu — **Release v0.2.0 đã publish** | 🟡 Còn Phase 4/5 tồn đọng
+@session_end: 2026-12-31 | @next_session_focus: Phase 4 còn lại (Vello Canvas 2D `Task 4.1`–`4.4`, Transform Handles + Pen Mask `Task 4.7`, Multi-Branch GPU DAG `Task 4.8`) & Phase 5.6 Workflow Graph
 
 > Sổ ghi chép bàn giao công việc giữa các phiên làm việc của AI.  
 > Khi mở phiên mới (`/start_session`), nhân viên đọc file này để nắm tiến độ dở dang trong 3 giây.
 
 ---
 
-## 0. TÓM TẮT PHIÊN 2026-12-31 (Phase 4.5/4.6/4.7 + Phase 5.1/5.5 + Phase 6.1)
-- **Đã commit:** `9277faf` (Keyframe + `KeyframeCurve` Node, `NodeGraphDoc.keyframes`), `bdb2bd9` (Ẩn `Effects`/`EffectControls`, workspace Editing dùng `NodeGraph` + `NodeLibrary`), `8e53431` (`timeline.autoCutSilence`), `93f992e` (Áp keyframe ở GPU path `gpu_plan::compile_chain_ops`), `9284865` (**Phase 6.1: software HEVC + AV1 encoders**).
-- **Kiến trúc mới:** `KeyframeTrack`/`KeyframePoint`/`NodeKeyframeSet` (6 chế độ nội suy) + `apply_keyframe_overrides` (dot-notation `position.x`/`scale`/`opacity`...); `DarkNode::KeyframeCurve` (Scalar, `Absolute`/`Normalized01`); `crates/engine/src/auto_cut.rs` (`timeline.autoCutSilence` RMS/dB, 1 bước Undo, giữ FX clip); **`crates/export/src/hevc_av1.rs`** (`HevcEncoder`/`Av1Encoder` + factories, `Format::Hevc`/`Av1` luôn available với software baseline).
-- **Test:** `darkworks-node-graph-core` 18 pass; `filmcraft-render` 306 pass; `filmcraft-export` 162 pass (2 pre-existing H.264 fail không liên quan, đã xác nhận fail trên base commit); `filmcraft-ui-egui` export 40 pass; clippy sạch; workspace check xanh.
-- **Còn tồn đọng Phase 4–7 (chờ phiên sau):** Vello (chặn `crates.io` rate-limit), Transform Handles → `Transform2D`, Multi-Branch GPU DAG, Workflow Graph (5.6), AI Visual (5.3, chờ model ONNX), Phase 6.3 Release, Phase 7 (post-milestone).
+## 0. TÓM TẮT PHIÊN 2026-12-31 (Phase 4.5/4.6/4.7 + Phase 5.1/5.5 + Phase 6.1/6.2/6.3)
+- **Đã commit:** `9277faf` (Keyframe + `KeyframeCurve` Node), `bdb2bd9` (Ẩn `Effects`/`EffectControls`), `8e53431` (`timeline.autoCutSilence`), `93f992e` (Áp keyframe ở GPU path), `9284865` (Phase 6.1 software HEVC + AV1 encoders), `e16f807` (bump v0.2.0 + docs release).
+- **Release v0.2.0:** Tag `v0.2.0` đã push, GitHub Release publish (What's New / Improvements / Fixes), binary `target/release/darkworks` 84 MB đính kèm. `cargo build --release --bin darkworks` PASS (5m40s).
+- **Kiến trúc mới:** `KeyframeTrack`/`KeyframePoint`/`NodeKeyframeSet` (6 chế độ nội suy) + `apply_keyframe_overrides`; `DarkNode::KeyframeCurve`; `timeline.autoCutSilence` (RMS/dB, 1 bước Undo); `crates/export/src/hevc_av1.rs` (`HevcEncoder`/`Av1Encoder`, software baseline).
+- **Phase 6.2 Memory Audit:** xác nhận LRU byte-budget caches (`FrameCache`, 1 GiB animated + GOP) đã khóa trần RAM từ Phase 1-3 — không cần code mới.
+- **Test:** node-graph-core 18 pass; render 306 pass; export 162 pass (2 pre-existing H.264 fail không liên quan); ui-egui export 40 pass; clippy sạch; workspace check xanh.
+- **Còn tồn đọng Phase 4/5 (chờ phiên sau):** Vello (chặn `crates.io` rate-limit), Transform Handles → `Transform2D`, Multi-Branch GPU DAG, Workflow Graph (5.6), AI Visual (5.3, chờ model ONNX), Phase 7 (post-milestone).
 
 ---
 
