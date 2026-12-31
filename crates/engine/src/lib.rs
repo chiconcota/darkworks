@@ -65,6 +65,7 @@ pub mod sync;
 pub mod transcript;
 pub mod trim;
 pub mod voiceover;
+pub mod workflow;
 
 use std::sync::Arc;
 
