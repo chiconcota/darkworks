@@ -41,6 +41,7 @@ fn preset_doc_roundtrip_preserves_wires_positions_and_groups() {
                 in_pin: 0,
             },
         ],
+        keyframes: Default::default(),
         groups: vec![VisualGroupDoc {
             id: 1,
             title: "My Glow".to_string(),
@@ -114,6 +115,7 @@ fn chain_node_graphs_connects_filter_preset_and_overlay_preset() {
             NodeWire { out_node: 0, out_pin: 0, in_node: 1, in_pin: 0 },
             NodeWire { out_node: 1, out_pin: 0, in_node: 2, in_pin: 0 },
         ],
+        keyframes: Default::default(),
         groups: Vec::new(),
     };
 
@@ -145,6 +147,7 @@ fn chain_node_graphs_connects_filter_preset_and_overlay_preset() {
             NodeWire { out_node: 0, out_pin: 0, in_node: 1, in_pin: 0 },
             NodeWire { out_node: 1, out_pin: 0, in_node: 2, in_pin: 0 },
         ],
+        keyframes: Default::default(),
         groups: Vec::new(),
     };
 
@@ -182,6 +185,7 @@ fn chain_node_graphs_connects_filter_preset_and_overlay_preset() {
             },
         ],
         wires: vec![NodeWire { out_node: 0, out_pin: 0, in_node: 1, in_pin: 0 }],
+        keyframes: Default::default(),
         groups: Vec::new(),
     };
     let chained_overlay = chain_node_graphs(&base, &overlay);

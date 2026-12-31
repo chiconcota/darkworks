@@ -11,6 +11,7 @@ use crate::node_fx_types::{
 };
 use crate::types::NodeDataType;
 
+pub use crate::keyframe::{KeyframeCurveMode, KeyframeInterpolation, KeyframePoint, KeyframeTrack};
 pub use crate::node_fx_types::{
     ActionScope, AudioBand, BlendMode, BlurDimensions, BlurType, COLOR_LOOK_NAMES,
     ColorGradeExtra, DistortType, KeyerMode, KeyerOutput, ShapeType, TextAlign, TimeMode,
@@ -269,6 +270,15 @@ pub enum DarkNode {
         name: String,
         scope: ActionScope,
         is_running: bool,
+    },
+    KeyframeCurve {
+        points: Vec<KeyframePoint>,
+        #[serde(default)]
+        mode: KeyframeCurveMode,
+        #[serde(default)]
+        loop_repeat: bool,
+        #[serde(default)]
+        default_value: f32,
     },
 
     // === NHÓM 6: MỞ RỘNG & TIỆN ÍCH COMFYUI (ADVANCED & ERGONOMICS - 4 NODES) ===

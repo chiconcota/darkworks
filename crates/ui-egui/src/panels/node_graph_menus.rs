@@ -95,6 +95,11 @@ pub fn render_add_node_menu(ui: &mut Ui, state: &mut NodeGraphState) {
             state.snarl.insert_node(Pos2::new(200.0, 100.0), DarkNode::default_audio_reactor(AudioBand::Bass, 1.5, 0.2));
             ui.close();
         }
+        if ui.button("📈 Keyframe Curve").clicked() {
+            state.push_undo();
+            state.snarl.insert_node(Pos2::new(200.0, 100.0), DarkNode::default_keyframe_curve());
+            ui.close();
+        }
         if ui.button("⚡ Action Node").clicked() {
             state.push_undo();
             state.snarl.insert_node(Pos2::new(250.0, 100.0), DarkNode::ActionNode {

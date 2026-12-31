@@ -118,7 +118,8 @@ impl NodeGraphPresetDoc {
                             nodes,
                             wires: Vec::new(),
                             groups: legacy.groups,
-                        },
+                        
+                        keyframes: Default::default(),},
                     });
                 }
                 Err(PresetDocError::Json(primary_err))
@@ -438,7 +439,8 @@ pub fn chain_node_graphs_with_label(
             nodes: nodes.clone(),
             wires: Vec::new(),
             groups: Vec::new(),
-        });
+        
+        keyframes: Default::default(),});
         let out_y = inc_output.map_or(180.0, |o| o.pos[1]);
 
         let blend_id = next_free_id;
@@ -489,6 +491,7 @@ pub fn chain_node_graphs_with_label(
             nodes: nodes.clone(),
             wires: Vec::new(),
             groups: Vec::new(),
+            keyframes: Default::default(),
         });
         let out_id = next_free_id + 1;
         nodes.push(NodeEntry {
@@ -532,7 +535,8 @@ pub fn chain_node_graphs_with_label(
         nodes,
         wires,
         groups,
-    }
+    
+    keyframes: Default::default(),}
 }
 
 #[cfg(test)]

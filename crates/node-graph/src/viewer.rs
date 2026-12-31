@@ -222,6 +222,7 @@ impl SnarlViewer<DarkNode> for DarkworksViewer {
             if ui.button("🎭 Blend").clicked() { snarl.insert_node(pos, DarkNode::Blend { mode: crate::node::BlendMode::Normal, opacity: 1.0 }); ui.close(); }
             if ui.button("⚡ Transition").clicked() { snarl.insert_node(pos, DarkNode::default_transition(TransitionType::CrossDissolve, 0.5, 0.1)); ui.close(); }
             if ui.button("🔊 Audio Reactor").clicked() { snarl.insert_node(pos, DarkNode::default_audio_reactor(crate::node::AudioBand::Bass, 1.0, 0.2)); ui.close(); }
+            if ui.button("📈 Keyframe Curve").clicked() { snarl.insert_node(pos, DarkNode::default_keyframe_curve()); ui.close(); }
             if ui.button("💻 Custom WGSL").clicked() { snarl.insert_node(pos, DarkNode::CustomWgsl { name: "WGSL".into(), code: "@fragment\nfn fs_main(@location(0) uv: vec2<f32>) -> @location(0) vec4<f32> { return vec4<f32>(uv.x, uv.y, 0.5, 1.0); }".into() }); ui.close(); }
             if ui.button("📝 Sticky Note").clicked() { snarl.insert_node(pos, DarkNode::StickyNote { title: "Note".into(), content: "Note".into(), color_idx: 0 }); ui.close(); }
             if ui.button("● Reroute").clicked() { snarl.insert_node(pos, DarkNode::Reroute { data_type: NodeDataType::Any }); ui.close(); }
@@ -418,6 +419,7 @@ impl SnarlViewer<DarkNode> for DarkworksViewer {
             DarkNode::VideoInput { .. }
             | DarkNode::TimeDriver { .. }
             | DarkNode::AudioReactor { .. }
+            | DarkNode::KeyframeCurve { .. }
             | DarkNode::StickyNote { .. } => 0,
 
             DarkNode::TextGenerator { .. }
@@ -458,6 +460,7 @@ impl SnarlViewer<DarkNode> for DarkworksViewer {
             | DarkNode::BlurSharpen { .. }
             | DarkNode::DistortLens { .. }
             | DarkNode::Transition { .. }
+            | DarkNode::KeyframeCurve { .. }
             | DarkNode::CustomWgsl { .. }
             | DarkNode::Reroute { .. } => 1,
 

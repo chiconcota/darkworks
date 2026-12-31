@@ -278,6 +278,22 @@ impl DagEvaluator {
                     ctx.pin_scalar_outputs
                         .insert((idx, 2), (orot * dyn_amp).clamp(-10.0, 10.0));
                 }
+                DarkNode::KeyframeCurve { points, mode, loop_repeat, default_value } => {
+                    let track = crate::keyframe::KeyframeTrack::new(points.clone());
+                    let time = match mode {
+                        crate::keyframe::KeyframeCurveMode::Absolute => timeline_time_sec,
+                        crate::keyframe::KeyframeCurveMode::Normalized01 => {
+                            if clip_duration_sec > 1e-6 {
+                                timeline_time_sec / clip_duration_sec
+                            } else {
+                                0.0
+                            }
+                        }
+                    };
+                    let value = track.evaluate_with(time, *loop_repeat, *default_value);
+                    ctx.scalar_outputs.insert(idx, value);
+                    ctx.pin_scalar_outputs.insert((idx, 0), value);
+                }
                 DarkNode::ShapeGenerator { color, size, .. } => {
                     ctx.color_outputs.insert(idx, *color);
                     ctx.vec2_outputs.insert(idx, *size);
@@ -371,7 +387,8 @@ mod tests {
                 in_pin: 2,
             }],
             groups: Vec::new(),
-        };
+        
+                keyframes: Default::default(),};
         let plan = DagEvaluator::build_execution_plan(&doc).expect("valid plan");
         let empty = HashMap::new();
 
@@ -430,6 +447,7 @@ mod tests {
                 NodeWire { out_node: 3, out_pin: 0, in_node: 4, in_pin: 2 },
             ],
             groups: Vec::new(),
+            keyframes: Default::default(),
         };
 
         let hint = doc.overlay_hint();
@@ -460,6 +478,7 @@ mod tests {
             }],
             wires: Vec::new(),
             groups: Vec::new(),
+            keyframes: Default::default(),
         };
         let plan = DagEvaluator::build_execution_plan(&doc).expect("valid plan");
 

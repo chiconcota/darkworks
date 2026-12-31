@@ -624,6 +624,7 @@ fn tier_b1_gpu_nodes_compile_to_gpu_layers() {
             NodeWire { out_node: 4, out_pin: 0, in_node: 5, in_pin: 0 },
             NodeWire { out_node: 5, out_pin: 0, in_node: 6, in_pin: 0 },
         ],
+        keyframes: Default::default(),
         groups: Vec::new(),
     };
     let mut ti = ti_base;

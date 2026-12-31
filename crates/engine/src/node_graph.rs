@@ -500,6 +500,7 @@ mod tests {
                 in_pin: 0,
             }],
             groups: Vec::new(),
+            keyframes: Default::default(),
         }
     }
 
@@ -581,6 +582,7 @@ mod tests {
             nodes,
             wires,
             groups: Vec::new(),
+            keyframes: Default::default(),
         }
     }
 

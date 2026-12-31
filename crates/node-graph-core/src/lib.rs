@@ -10,6 +10,7 @@ pub mod color_grade_extra;
 pub mod custom_shader;
 pub mod doc;
 pub mod evaluator;
+pub mod keyframe;
 pub mod node;
 pub mod node_fx_types;
 mod node_methods;
@@ -24,6 +25,10 @@ pub use color_grade_extra::ColorGradeExtra;
 pub use custom_shader::{WgslError, WgslParser, WgslUniform};
 pub use doc::{NodeEntry, NodeGraphDoc, NodeWire, OverlayPlacementHint, VisualGroupDoc};
 pub use evaluator::{DagDocPlan, DagDocStep, DagError, DagEvaluator, EvaluationContext};
+pub use keyframe::{
+    apply_keyframe_overrides, KeyframeCurveMode, KeyframeInterpolation, KeyframePoint,
+    KeyframeTrack, NodeKeyframeSet,
+};
 pub use node::{
     ActionScope, AudioBand, BlendMode, BlurDimensions, BlurType, COLOR_LOOK_NAMES, DarkNode,
     DistortType, KeyerMode, KeyerOutput, ShapeType, TextAlign, TimeMode, TransitionDirection,

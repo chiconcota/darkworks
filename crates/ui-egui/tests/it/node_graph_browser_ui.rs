@@ -71,7 +71,8 @@ fn user_preset_packs_scan_recursively_and_delete_safely() {
         ],
         wires: vec![NodeWire { out_node: 0, out_pin: 0, in_node: 1, in_pin: 0 }],
         groups: Vec::new(),
-    };
+    
+            keyframes: Default::default(),};
     let preset = NodeGraphPresetDoc::new("Neon Shake", "Transform & Motion", "TikTok pack item", doc);
     preset.save_to_file(&pack_file).expect("write pack preset");
 

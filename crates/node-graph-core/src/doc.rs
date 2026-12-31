@@ -54,6 +54,12 @@ pub struct NodeGraphDoc {
     pub wires: Vec<NodeWire>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub groups: Vec<VisualGroupDoc>,
+    /// Keyframe tham số `DarkNode` (Task 4.5): map `node_id -> NodeKeyframeSet`.
+    /// Quy ước tên track: `position.x` / `position.y` / `scale.x` / `scale.y` (Vec2, kênh riêng),
+    /// `scale` (uniform cả hai trục) và tên scalar như `rotation_deg`, `opacity`, `top`,
+    /// `bottom`, `left`, `right`, `feather`, `exposure`, `contrast`, `saturation`, `gamma`.
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub keyframes: std::collections::BTreeMap<usize, crate::keyframe::NodeKeyframeSet>,
 }
 
 impl NodeGraphDoc {

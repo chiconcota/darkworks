@@ -54,6 +54,7 @@ pub fn doc_from_snarl(
         nodes,
         wires,
         groups: groups_doc,
+        keyframes: Default::default(),
     }
 }
 

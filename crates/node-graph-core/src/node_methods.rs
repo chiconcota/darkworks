@@ -194,6 +194,20 @@ impl DarkNode {
         }
     }
 
+    /// Khởi tạo `KeyframeCurve` mặc định (Phase 4 - Task 4.6).
+    #[must_use]
+    pub fn default_keyframe_curve() -> Self {
+        Self::KeyframeCurve {
+            points: vec![
+                crate::keyframe::KeyframePoint::new(0.0, 0.0),
+                crate::keyframe::KeyframePoint::new(1.0, 1.0),
+            ],
+            mode: crate::keyframe::KeyframeCurveMode::Absolute,
+            loop_repeat: false,
+            default_value: 0.0,
+        }
+    }
+
     /// Khởi tạo `Keyer` (`Ultra Keyer`) mặc định chuẩn Pro NLE.
     #[must_use]
     pub fn default_keyer() -> Self {
@@ -276,6 +290,7 @@ impl DarkNode {
                 format!("🔊 Audio Reactor ({track_name} · {band:?})")
             }
             Self::ActionNode { name, .. } => format!("⚡ Action: {name}"),
+            Self::KeyframeCurve { .. } => "📈 Keyframe Curve".to_string(),
 
             Self::BlackNode { name, .. } => format!("⬛ Black Box: {name}"),
             Self::CustomWgsl { name, .. } => format!("💻 WGSL: {name}"),
@@ -320,6 +335,7 @@ impl DarkNode {
 
             Self::AudioReactor { .. } => NodeDataType::AudioFloat,
             Self::ActionNode { .. } => NodeDataType::ActionFlow,
+            Self::KeyframeCurve { .. } => NodeDataType::Scalar,
             Self::CustomWgsl { .. } => match pin {
                 0 => NodeDataType::Texture,
                 _ => NodeDataType::Scalar,
@@ -343,6 +359,7 @@ impl DarkNode {
                 _ => NodeDataType::Scalar,
             },
             Self::ActionNode { .. } => NodeDataType::ActionFlow,
+            Self::KeyframeCurve { .. } => NodeDataType::Scalar,
             Self::Reroute { data_type } => *data_type,
             Self::Output | Self::StickyNote { .. } => NodeDataType::Any,
             _ => NodeDataType::Texture,

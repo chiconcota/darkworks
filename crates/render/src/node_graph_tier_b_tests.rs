@@ -40,7 +40,8 @@ fn tier_b1_and_b2_nodes_render_cleanly_without_nan() {
             custom_title: None,
         }],
         wires: Vec::new(),
-        groups: Vec::new(),
+       groups: Vec::new(),
+       keyframes: Default::default(),
     };
     let plan_cg = DagEvaluator::build_execution_plan(&doc_cg).unwrap();
     let sig_cg = DagEvaluator::evaluate_signals(&plan_cg, 0.0, 0.0);
@@ -68,6 +69,7 @@ fn tier_b1_and_b2_nodes_render_cleanly_without_nan() {
                 NodeWire { out_node: 1, out_pin: 0, in_node: 2, in_pin: 0 },
             ],
             groups: Vec::new(),
+            keyframes: Default::default(),
         };
         let p = DagEvaluator::build_execution_plan(&doc).unwrap();
         let sc = DagEvaluator::evaluate_signals(&p, 0.0, 0.0);
@@ -153,6 +155,7 @@ fn track_matte_feathered_circle_has_no_vertical_streaks() {
                 NodeWire { out_node: 2, out_pin: 0, in_node: 3, in_pin: 0 },
             ],
             groups: Vec::new(),
+            keyframes: Default::default(),
         };
         let plan = DagEvaluator::build_execution_plan(&doc).unwrap();
         let sc = DagEvaluator::evaluate_signals(&plan, 0.0, 0.0);

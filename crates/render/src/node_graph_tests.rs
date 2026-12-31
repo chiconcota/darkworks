@@ -54,6 +54,7 @@ fn eval_node_graph_shape_and_color_invert_produces_expected_pixels() {
             NodeWire { out_node: 2, out_pin: 0, in_node: 3, in_pin: 0 },
         ],
         groups: Vec::new(),
+        keyframes: Default::default(),
     };
 
     let mut item: TrackItem = serde_json::from_value(serde_json::json!({
@@ -129,6 +130,7 @@ fn eval_node_graph_lumetri_tonal_and_feather_shape_work() {
             NodeWire { out_node: 1, out_pin: 0, in_node: 2, in_pin: 0 },
         ],
         groups: Vec::new(),
+        keyframes: Default::default(),
     };
 
     let mut item: TrackItem = serde_json::from_value(serde_json::json!({
@@ -172,6 +174,7 @@ fn video_input_reads_v2_and_overlay_fx_clip_keeps_v1_visible() {
         ],
         wires: vec![NodeWire { out_node: 0, out_pin: 0, in_node: 1, in_pin: 0 }],
         groups: Vec::new(),
+        keyframes: Default::default(),
     }));
 
     // V2: small green circle overlay (no VideoInput -> should NOT erase V1!)
@@ -184,6 +187,7 @@ fn video_input_reads_v2_and_overlay_fx_clip_keeps_v1_visible() {
         ],
         wires: vec![NodeWire { out_node: 0, out_pin: 0, in_node: 1, in_pin: 0 }],
         groups: Vec::new(),
+        keyframes: Default::default(),
     }));
 
     {
@@ -210,6 +214,7 @@ fn video_input_reads_v2_and_overlay_fx_clip_keeps_v1_visible() {
         ],
         wires: vec![NodeWire { out_node: 0, out_pin: 0, in_node: 1, in_pin: 0 }],
         groups: Vec::new(),
+        keyframes: Default::default(),
     }));
     let v2_img = eval_item_graph(&p, seq, &probe_item, Tick::ZERO, RenderOptions::default(), &|_| None, None, None)
         .expect("v2 sampled");
@@ -286,6 +291,7 @@ fn audio_reactor_a2_bass_drives_color_grade_exposure_visibly() {
             NodeWire { out_node: 2, out_pin: 0, in_node: 3, in_pin: 0 },
         ],
         groups: Vec::new(),
+        keyframes: Default::default(),
     }));
 
     let src: filmcraft_media::SharedSource = Arc::new(BassSrc(a2_info));
@@ -335,6 +341,7 @@ fn keyer_garbage_matte_and_matte_out_pin_work() {
             NodeWire { out_node: 2, out_pin: 1, in_node: 3, in_pin: 0 }, // Matte Out!
         ],
         groups: Vec::new(),
+        keyframes: Default::default(),
     }));
     let seq = p.sequence_mut(seq_id).expect("seq");
     seq.video_tracks[0].items.push(item.clone());
@@ -459,6 +466,7 @@ fn audio_reactor_causal_decay_and_threshold_gate_work_on_transient_kick() {
         ],
         wires: Vec::new(),
         groups: Vec::new(),
+        keyframes: Default::default(),
     };
     let plan = DagEvaluator::build_execution_plan(&doc).expect("plan");
     let src: filmcraft_media::SharedSource = Arc::new(KickSrc(a1_info));
