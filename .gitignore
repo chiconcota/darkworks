@@ -1,8 +1,8 @@
 # Rust target
 target/
 
-# Reference repos (untouched source code)
-reference/
+# Reference repos (untouched source code) - anchor to root so it does NOT
+# ignore legitimate module directories named `reference` (e.g. crates/dng/src/reference/)
 /reference/
 
 # OS and IDE files
