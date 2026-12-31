@@ -1,0 +1,17 @@
+[package]
+name = "filmcraft-canvas"
+description = "Canvas 2D Generator Node: Vello (CPU) + Cosmic-text for vector/infographic/karaoke"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+vello_cpu = { workspace = true }
+cosmic-text = { workspace = true }
+swash = { workspace = true }
+serde = { workspace = true }
+darkworks-node-graph-core = { workspace = true }

@@ -44,6 +44,11 @@ filmcraft-export = { path = "crates/export" }
 filmcraft-format = { path = "crates/format" }
 filmcraft-engine = { path = "crates/engine" }
 filmcraft-ui-egui = { path = "crates/ui-egui" }
+filmcraft-canvas = { path = "crates/canvas-renderer" }
+# Canvas 2D node: Vello (CPU rasterizer used as a Generator Node) + cosmic-text (text layout).
+vello_cpu = { version = "0.2.0", default-features = false, features = ["std", "u8_pipeline"] }
+cosmic-text = { version = "0.19.0", default-features = false, features = ["std", "fontconfig", "swash"] }
+swash = { version = "0.2.11", default-features = false, features = ["scale"] }
 filmcraft-automation = { path = "crates/automation" }
 filmcraft-platform = { path = "crates/platform" }
 filmcraft-testkit = { path = "crates/testkit" }

@@ -473,6 +473,11 @@ pub(crate) fn eval_doc_with_video_input(
                 // Task 4.7: node generator matte — không đọc texture input, chỉ xuất alpha.
                 Some(render_pen_mask(points, *feather, *opacity, *invert, *closed, w, h))
             }
+            DarkNode::Canvas2D { scene } => {
+                // Task 4.1–4.4: generator node Vello + cosmic-text, không đọc texture input.
+                let px = filmcraft_canvas::render_scene(scene, w as u32, h as u32);
+                Some(Image { w, h, px })
+            }
             DarkNode::Blend { mode, opacity } => {
                 let mut bg = take_or_clone_texture(doc, &mut textures, &mut use_counts, id, 0, w, h);
                 let mut fg = take_or_clone_texture(doc, &mut textures, &mut use_counts, id, 1, w, h);

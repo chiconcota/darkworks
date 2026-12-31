@@ -681,3 +681,57 @@ fn pen_mask_invert_flips_alpha() {
     assert!(out.get(32, 32)[3] < 0.05, "invert centre alpha {}", out.get(32, 32)[3]);
     assert!(out.get(2, 2)[3] > 0.95, "invert corner alpha {}", out.get(2, 2)[3]);
 }
+
+#[test]
+fn canvas2d_generator_paints_rect_and_text() {
+    use darkworks_node_graph_core::canvas::{CanvasScene, CanvasShape, CanvasText, CanvasTextAlign};
+
+    let mut p = Project::new("canvas");
+    let seq_id = p.new_sequence("s", SequenceSettings { width: 64, height: 64, ..Default::default() }, 1, 0, None);
+    let seq = p.sequence(seq_id).expect("sequence").clone();
+
+    let scene = CanvasScene {
+        background: Some([0.0, 0.0, 0.0, 1.0]),
+        shapes: vec![CanvasShape::Rect {
+            x: 0.25, y: 0.25, w: 0.5, h: 0.5, radius: 0.0, fill: [1.0, 0.0, 0.0, 1.0],
+        }],
+        texts: vec![CanvasText {
+            text: "OK".into(), x: 0.1, y: 0.1, size: 12.0, color: [1.0, 1.0, 0.0, 1.0],
+            weight: 700, align: CanvasTextAlign::Left,
+        }],
+    };
+    let doc = NodeGraphDoc {
+        nodes: vec![
+            NodeEntry { id: 0, pos: [0.0, 0.0], node: DarkNode::Canvas2D { scene }, custom_title: None },
+            NodeEntry { id: 1, pos: [100.0, 0.0], node: DarkNode::Output, custom_title: None },
+        ],
+        wires: vec![NodeWire { out_node: 0, out_pin: 0, in_node: 1, in_pin: 0 }],
+        groups: Vec::new(),
+        keyframes: Default::default(),
+    };
+
+    let mut item: TrackItem = serde_json::from_value(serde_json::json!({
+        "id": 1, "item": 2, "name": "cv", "label": "Iris", "start": 0, "duration": 1000,
+        "source_in": 0, "speed": 1.0, "enabled": true, "effects": []
+    })).expect("item");
+    item.node_graph = Some(Box::new(doc));
+
+    let out = eval_item_graph(&p, &seq, &item, Tick::ZERO, RenderOptions::default(), &|_| None, None, None)
+        .expect("evaluated image");
+    assert_eq!((out.w, out.h), (64, 64));
+    // Centre of red square: red painted, alpha 1.
+    let c = out.get(32, 32);
+    assert!(c[0] > 0.5, "centre r = {}", c[0]);
+    assert!(c[3] > 0.95, "centre alpha = {}", c[3]);
+    // Text top-left region has some yellow-ish painted pixels (glyph rasterisation).
+    let mut painted = 0usize;
+    for y in 4..16 {
+        for x in 4..40 {
+            let p = out.get(x, y);
+            if p[0] > 0.2 && p[1] > 0.2 && p[3] > 0.5 {
+                painted += 1;
+            }
+        }
+    }
+    assert!(painted > 5, "only {painted} yellow text pixels");
+}

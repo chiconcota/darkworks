@@ -202,6 +202,7 @@ impl SnarlViewer<DarkNode> for DarkworksViewer {
             if ui.button("🎬 Video Input").clicked() { snarl.insert_node(pos, DarkNode::VideoInput { track_name: "Auto".into() }); ui.close(); }
             if ui.button("🔤 Text Generator").clicked() { snarl.insert_node(pos, DarkNode::default_text("Text")); ui.close(); }
             if ui.button("🟩 Shape Generator").clicked() { snarl.insert_node(pos, DarkNode::default_shape(ShapeType::RoundedRectangle, [400.0, 120.0], 12.0, [0.0, 0.8, 1.0, 1.0])); ui.close(); }
+            if ui.button("🎨 Canvas 2D").clicked() { snarl.insert_node(pos, DarkNode::default_canvas2d()); ui.close(); }
             if ui.button("⏱️ Time Driver").clicked() { snarl.insert_node(pos, DarkNode::default_time_driver(1.0, TimeMode::Linear)); ui.close(); }
             if ui.button("🖥️ Final Output").clicked() { snarl.insert_node(pos, DarkNode::Output); ui.close(); }
         });
@@ -428,6 +429,7 @@ impl SnarlViewer<DarkNode> for DarkworksViewer {
             | DarkNode::Output => 1,
 
             DarkNode::PenMask { .. } => 0, // generator thuần: không input
+            DarkNode::Canvas2D { .. } => 0, // generator thuần: không input
 
             DarkNode::Keyer { .. } => 2, // 0: Texture, 1: Garbage Matte (tùy chọn)
 
@@ -465,7 +467,8 @@ impl SnarlViewer<DarkNode> for DarkworksViewer {
             | DarkNode::KeyframeCurve { .. }
             | DarkNode::CustomWgsl { .. }
             | DarkNode::Reroute { .. }
-            | DarkNode::PenMask { .. } => 1,
+            | DarkNode::PenMask { .. }
+            | DarkNode::Canvas2D { .. } => 1,
 
             DarkNode::BlackNode { .. } => 1,
             DarkNode::ActionNode { .. } => 1,
@@ -558,7 +561,8 @@ impl SnarlViewer<DarkNode> for DarkworksViewer {
             | DarkNode::DistortLens { .. }
             | DarkNode::Transition { .. }
             | DarkNode::CustomWgsl { .. }
-            | DarkNode::PenMask { .. } => ("Texture Out", NodeDataType::Texture),
+            | DarkNode::PenMask { .. }
+            | DarkNode::Canvas2D { .. } => ("Texture Out", NodeDataType::Texture),
             DarkNode::Keyer { .. } => match pin.id.output {
                 0 => ("Texture Out", NodeDataType::Texture),
                 _ => ("Matte Out", NodeDataType::Texture),

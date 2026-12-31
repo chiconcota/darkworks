@@ -1,6 +1,7 @@
 //! Định nghĩa toàn bộ 18 Node Nguyên Tử Đa Năng trong hệ sinh thái Darkworks Node Graph.
 
 use serde::{Deserialize, Serialize};
+use crate::canvas::CanvasScene;
 use crate::node_fx_types::{
     default_audio_track, default_black_color, default_blur_threshold, default_distort_feather,
     default_half, default_half_center, default_keyer_desaturate, default_keyer_highlight,
@@ -240,6 +241,11 @@ pub enum DarkNode {
         invert: bool,
         #[serde(default = "default_true")]
         closed: bool,
+    },
+    /// Canvas 2D: Generator Node vẽ vector/infographic/karaoke bằng Vello + cosmic-text (Phase 4.1–4.4).
+    Canvas2D {
+        #[serde(default)]
+        scene: CanvasScene,
     },
     Blend {
         mode: BlendMode,

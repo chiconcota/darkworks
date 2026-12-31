@@ -177,6 +177,26 @@ impl DarkNode {
         }
     }
 
+    /// Khởi tạo `Canvas2D` mặc định: nền trong suốt, một dòng karaoke vàng ở đáy.
+    #[must_use]
+    pub fn default_canvas2d() -> Self {
+        Self::Canvas2D {
+            scene: crate::canvas::CanvasScene {
+                background: None,
+                shapes: Vec::new(),
+                texts: vec![crate::canvas::CanvasText {
+                    text: "DARKWORKS".into(),
+                    x: 0.1,
+                    y: 0.82,
+                    size: 40.0,
+                    color: [1.0, 1.0, 0.0, 1.0],
+                    weight: 700,
+                    align: crate::canvas::CanvasTextAlign::Left,
+                }],
+            },
+        }
+    }
+
     /// Khởi tạo `Transition` mặc định.
     #[must_use]
     pub fn default_transition(
@@ -299,6 +319,7 @@ impl DarkNode {
             Self::Transform2D { .. } => "📐 Transform 2D".to_string(),
             Self::CropMask { .. } => "✂️ Crop / Mask".to_string(),
             Self::PenMask { .. } => "🖊️ Pen Mask".to_string(),
+            Self::Canvas2D { .. } => "🎨 Canvas 2D".to_string(),
             Self::Blend { mode, .. } => format!("🎭 Blend ({mode:?})"),
             Self::Transition { transition_type, .. } => {
                 format!("⚡ Transition ({})", transition_type.label())
@@ -335,6 +356,7 @@ impl DarkNode {
             },
             Self::CropMask { .. } | Self::Keyer { .. } | Self::Output => NodeDataType::Texture,
             Self::PenMask { .. } => NodeDataType::Any, // generator thuần, không input
+            Self::Canvas2D { .. } => NodeDataType::Any, // generator thuần, không input
 
             Self::DistortLens { .. } => match pin {
                 0 => NodeDataType::Texture,
