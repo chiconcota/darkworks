@@ -584,3 +584,100 @@ fn linear_wipe_preset_works_for_single_clip_and_fx_overlay() {
     assert!(img_fx2.get(4, 45)[2] > 0.5 && img_fx2.get(4, 45)[0] < 0.1, "FX over V1+V2: left half must show V2 Blue");
     assert!(img_fx2.get(155, 45)[0] > 0.5 && img_fx2.get(155, 45)[2] < 0.1, "FX over V1+V2: right half must show V1 Red");
 }
+
+#[test]
+fn pen_mask_generates_alpha_matte_and_feathers_edges() {
+    let mut p = Project::new("pen");
+    let seq_id = p.new_sequence("s", SequenceSettings { width: 64, height: 64, ..Default::default() }, 1, 0, None);
+    let seq = p.sequence(seq_id).expect("sequence").clone();
+
+    // PenMask hình chữ nhật [0.25..0.75] ở cả hai trục → vuông giữa 64x64.
+    let doc = NodeGraphDoc {
+        nodes: vec![
+            NodeEntry {
+                id: 0,
+                pos: [0.0, 0.0],
+                node: DarkNode::PenMask {
+                    points: vec![[0.25, 0.25], [0.75, 0.25], [0.75, 0.75], [0.25, 0.75]],
+                    feather: 0.0,
+                    opacity: 1.0,
+                    invert: false,
+                    closed: true,
+                },
+                custom_title: None,
+            },
+            NodeEntry {
+                id: 1,
+                pos: [100.0, 0.0],
+                node: DarkNode::Output,
+                custom_title: None,
+            },
+        ],
+        wires: vec![NodeWire { out_node: 0, out_pin: 0, in_node: 1, in_pin: 0 }],
+        groups: Vec::new(),
+        keyframes: Default::default(),
+    };
+
+    let mut item: TrackItem = serde_json::from_value(serde_json::json!({
+        "id": 1, "item": 2, "name": "pen", "label": "Iris", "start": 0, "duration": 1000, "source_in": 0,
+        "speed": 1.0, "enabled": true, "effects": []
+    }))
+    .expect("item");
+    item.node_graph = Some(Box::new(doc));
+
+    let out = eval_item_graph(&p, &seq, &item, Tick::ZERO, RenderOptions::default(), &|_| None, None, None)
+        .expect("evaluated image");
+    assert_eq!((out.w, out.h), (64, 64));
+    // Tâm vuông: alpha ~1, màu đen (matte).
+    let c = out.get(32, 32);
+    assert!(c[3] > 0.95, "centre alpha {}", c[3]);
+    // Ngoài vuông (góc): alpha ~0.
+    let corner = out.get(2, 2);
+    assert!(corner[3] < 0.05, "corner alpha {}", corner[3]);
+}
+
+#[test]
+fn pen_mask_invert_flips_alpha() {
+    let mut p = Project::new("pen-inv");
+    let seq_id = p.new_sequence("s", SequenceSettings { width: 64, height: 64, ..Default::default() }, 1, 0, None);
+    let seq = p.sequence(seq_id).expect("sequence").clone();
+
+    let doc = NodeGraphDoc {
+        nodes: vec![
+            NodeEntry {
+                id: 0,
+                pos: [0.0, 0.0],
+                node: DarkNode::PenMask {
+                    points: vec![[0.25, 0.25], [0.75, 0.25], [0.75, 0.75], [0.25, 0.75]],
+                    feather: 0.0,
+                    opacity: 1.0,
+                    invert: true,
+                    closed: true,
+                },
+                custom_title: None,
+            },
+            NodeEntry {
+                id: 1,
+                pos: [100.0, 0.0],
+                node: DarkNode::Output,
+                custom_title: None,
+            },
+        ],
+        wires: vec![NodeWire { out_node: 0, out_pin: 0, in_node: 1, in_pin: 0 }],
+        groups: Vec::new(),
+        keyframes: Default::default(),
+    };
+
+    let mut item: TrackItem = serde_json::from_value(serde_json::json!({
+        "id": 1, "item": 2, "name": "pen", "label": "Iris", "start": 0, "duration": 1000, "source_in": 0,
+        "speed": 1.0, "enabled": true, "effects": []
+    }))
+    .expect("item");
+    item.node_graph = Some(Box::new(doc));
+
+    let out = eval_item_graph(&p, &seq, &item, Tick::ZERO, RenderOptions::default(), &|_| None, None, None)
+        .expect("evaluated image");
+    // Tâm đã bị invert → alpha ~0; góc → alpha ~1.
+    assert!(out.get(32, 32)[3] < 0.05, "invert centre alpha {}", out.get(32, 32)[3]);
+    assert!(out.get(2, 2)[3] > 0.95, "invert corner alpha {}", out.get(2, 2)[3]);
+}

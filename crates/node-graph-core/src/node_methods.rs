@@ -160,6 +160,23 @@ impl DarkNode {
         }
     }
 
+    /// Khởi tạo `PenMask` mặc định: một hình chữ nhật 4 điểm ở giữa clip.
+    #[must_use]
+    pub fn default_pen_mask() -> Self {
+        Self::PenMask {
+            points: vec![
+                [0.25, 0.25],
+                [0.75, 0.25],
+                [0.75, 0.75],
+                [0.25, 0.75],
+            ],
+            feather: 8.0,
+            opacity: 1.0,
+            invert: false,
+            closed: true,
+        }
+    }
+
     /// Khởi tạo `Transition` mặc định.
     #[must_use]
     pub fn default_transition(
@@ -281,6 +298,7 @@ impl DarkNode {
 
             Self::Transform2D { .. } => "📐 Transform 2D".to_string(),
             Self::CropMask { .. } => "✂️ Crop / Mask".to_string(),
+            Self::PenMask { .. } => "🖊️ Pen Mask".to_string(),
             Self::Blend { mode, .. } => format!("🎭 Blend ({mode:?})"),
             Self::Transition { transition_type, .. } => {
                 format!("⚡ Transition ({})", transition_type.label())
@@ -316,6 +334,7 @@ impl DarkNode {
                 _ => NodeDataType::Scalar,
             },
             Self::CropMask { .. } | Self::Keyer { .. } | Self::Output => NodeDataType::Texture,
+            Self::PenMask { .. } => NodeDataType::Any, // generator thuần, không input
 
             Self::DistortLens { .. } => match pin {
                 0 => NodeDataType::Texture,

@@ -109,6 +109,30 @@ pub(super) fn render(node: &mut DarkNode, node_ptr: usize, ui: &mut Ui) -> bool 
             });
             true
         }
+        DarkNode::PenMask { points, feather, opacity, invert, closed } => {
+            Grid::new(("pm_grid", node_ptr)).num_columns(2).spacing([8.0, 4.0]).show(ui, |ui| {
+                ui.label("Points:");
+                ui.label(points.len().to_string());
+                ui.end_row();
+                ui.label("Feather:");
+                drag_val(ui, DragValue::new(feather).range(0.0..=200.0).speed(0.5));
+                ui.end_row();
+                ui.label("Opacity:");
+                drag_val(ui, DragValue::new(opacity).range(0.0..=1.0).speed(0.01));
+                ui.end_row();
+            });
+            ui.horizontal(|ui| {
+                check_box(ui, invert, "Invert");
+                check_box(ui, closed, "Closed");
+                if ui.button("+ Point").clicked() {
+                    points.push([0.5, 0.5]);
+                }
+                if ui.button("− Point").clicked() && points.len() > 3 {
+                    points.pop();
+                }
+            });
+            true
+        }
         DarkNode::Blend { mode, opacity } => {
             Grid::new(("bl_grid", node_ptr)).num_columns(2).spacing([8.0, 4.0]).show(ui, |ui| {
                 ui.label("Mode:");

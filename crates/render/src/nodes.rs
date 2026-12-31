@@ -28,6 +28,7 @@ pub(crate) use gpu_plan::{
 pub use node_fx_ops::NodeFxOp;
 pub use preview::preview_node_graph_thumbnail;
 pub(crate) use shape::render_shape;
+pub(crate) use shape::render_pen_mask;
 pub(crate) use signals::{
     count_wire_uses, modulated_scalar, modulated_scalar_add, modulated_scalar_add_scaled,
     modulated_scalar_mul, modulated_scalar_override, modulated_vec2, modulated_vec2_add,

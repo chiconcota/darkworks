@@ -20,7 +20,7 @@ use crate::nodes::{
     apply_mask_alpha, apply_transform, apply_transition, compute_audio_rms_map, count_wire_uses,
     map_blend, modulated_scalar, modulated_scalar_add, modulated_scalar_add_scaled,
     modulated_scalar_mul, modulated_scalar_override, modulated_vec2, modulated_vec2_add,
-    render_shape, render_text, resolve_video_input, take_or_clone_texture,
+    render_pen_mask, render_shape, render_text, resolve_video_input, take_or_clone_texture,
 };
 use crate::{RenderOptions, SourceProvider, output_size};
 
@@ -468,6 +468,10 @@ pub(crate) fn eval_doc_with_video_input(
                 let mut img = take_or_clone_texture(doc, &mut textures, &mut use_counts, id, 0, w, h);
                 apply_crop_mask(&mut img, &step.node, px_scale);
                 Some(img)
+            }
+            DarkNode::PenMask { points, feather, opacity, invert, closed } => {
+                // Task 4.7: node generator matte — không đọc texture input, chỉ xuất alpha.
+                Some(render_pen_mask(points, *feather, *opacity, *invert, *closed, w, h))
             }
             DarkNode::Blend { mode, opacity } => {
                 let mut bg = take_or_clone_texture(doc, &mut textures, &mut use_counts, id, 0, w, h);

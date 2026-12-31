@@ -228,6 +228,19 @@ pub enum DarkNode {
         #[serde(default)]
         mask_only: bool,
     },
+    /// Pen Mask: đa giác tự do vẽ trên clip, xuất ra alpha matte (Task 4.7).
+    PenMask {
+        #[serde(default)]
+        points: Vec<[f32; 2]>,
+        #[serde(default)]
+        feather: f32,
+        #[serde(default = "default_one")]
+        opacity: f32,
+        #[serde(default)]
+        invert: bool,
+        #[serde(default = "default_true")]
+        closed: bool,
+    },
     Blend {
         mode: BlendMode,
         opacity: f32,

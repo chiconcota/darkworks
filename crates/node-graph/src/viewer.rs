@@ -427,6 +427,8 @@ impl SnarlViewer<DarkNode> for DarkworksViewer {
             | DarkNode::CropMask { .. }
             | DarkNode::Output => 1,
 
+            DarkNode::PenMask { .. } => 0, // generator thuần: không input
+
             DarkNode::Keyer { .. } => 2, // 0: Texture, 1: Garbage Matte (tùy chọn)
 
             DarkNode::ColorGrade { .. }
@@ -462,7 +464,8 @@ impl SnarlViewer<DarkNode> for DarkworksViewer {
             | DarkNode::Transition { .. }
             | DarkNode::KeyframeCurve { .. }
             | DarkNode::CustomWgsl { .. }
-            | DarkNode::Reroute { .. } => 1,
+            | DarkNode::Reroute { .. }
+            | DarkNode::PenMask { .. } => 1,
 
             DarkNode::BlackNode { .. } => 1,
             DarkNode::ActionNode { .. } => 1,
@@ -554,7 +557,8 @@ impl SnarlViewer<DarkNode> for DarkworksViewer {
             | DarkNode::BlurSharpen { .. }
             | DarkNode::DistortLens { .. }
             | DarkNode::Transition { .. }
-            | DarkNode::CustomWgsl { .. } => ("Texture Out", NodeDataType::Texture),
+            | DarkNode::CustomWgsl { .. }
+            | DarkNode::PenMask { .. } => ("Texture Out", NodeDataType::Texture),
             DarkNode::Keyer { .. } => match pin.id.output {
                 0 => ("Texture Out", NodeDataType::Texture),
                 _ => ("Matte Out", NodeDataType::Texture),

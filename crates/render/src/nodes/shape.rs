@@ -1,6 +1,7 @@
 //! Xử lý kết xuất vector & dải chuyển sắc cho `ShapeGenerator` Node (Position, Stroke, Feather, Linear/Radial/4-Color Gradient).
 
 use darkworks_node_graph_core::ShapeType;
+use filmcraft_project::MaskMode;
 use filmcraft_text::raster::{Path, fill};
 use rayon::prelude::*;
 
@@ -189,4 +190,61 @@ fn paint_path(img: &mut Image, path: &Path, color: [f32; 4], w: usize, h: usize)
             paint_mask(img, &mask, bx0, by0, color, 1.0);
         }
     }
+}
+
+/// Kết xuất `PenMask` thành một matte alpha (Task 4.7): đa giác tự do trong hệ toạ độ chuẩn hoá
+/// [0,1], fill đen trắng (premultiplied) với feather và tuỳ chọn invert. Không input texture —
+/// đây là node generator matte, nối vào `Matte Out` / `Garbage Matte` của Keyer hay Mask của Blend.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn render_pen_mask(
+    points: &[[f32; 2]],
+    feather: f32,
+    opacity: f32,
+    invert: bool,
+    closed: bool,
+    w: usize,
+    h: usize,
+) -> Image {
+    let mut img = Image::filled(w, h, [0.0, 0.0, 0.0, 0.0]);
+    if points.len() < 3 || w == 0 || h == 0 {
+        return img;
+    }
+    // Chuyển điểm chuẩn hoá → pixel. Đóng đa giác nếu cần.
+    let mut pts: Vec<[f32; 2]> = points
+        .iter()
+        .map(|p| [p[0].clamp(0.0, 1.0) * w as f32, p[1].clamp(0.0, 1.0) * h as f32])
+        .collect();
+    if closed && pts.len() >= 3 && pts.first() != pts.last() {
+        pts.push(pts[0]);
+    }
+    let flat = crate::mask::FlatMask {
+        pts: pts.clone(),
+        mode: MaskMode::None,
+        feather: feather.max(0.0),
+        expansion: 0.0,
+        opacity: opacity.clamp(0.0, 1.0),
+        inverted: invert,
+    };
+    // `coverage` lọc mode != None; dùng trực tiếp một mask tạm thời đặt mode Add.
+    let cov = crate::mask::coverage(
+        &[crate::mask::FlatMask {
+            pts: flat.pts,
+            mode: MaskMode::Add,
+            feather: flat.feather,
+            expansion: 0.0,
+            opacity: flat.opacity,
+            inverted: flat.inverted,
+        }],
+        w,
+        h,
+    );
+    if let Some(cov) = cov {
+        img.px.par_chunks_mut(4).zip(cov.par_iter()).for_each(|(p, &c)| {
+            p[0] = 0.0;
+            p[1] = 0.0;
+            p[2] = 0.0;
+            p[3] = c;
+        });
+    }
+    img
 }
