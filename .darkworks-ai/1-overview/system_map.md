@@ -133,6 +133,11 @@ flowchart TD
 
 ## 6. NHẬT KÝ THAY ĐỔI GẦN NHẤT (RECENT LOGS)
 
+- **2026-12-31 (Phase 6.1 + 6.3: Software HEVC/AV1 Encoders & Release v0.2.0):**
+  - Thêm `crates/export/src/hevc_av1.rs`: `HevcEncoder`/`Av1Encoder` mirror `H264Encoder` (craft_video pure-Rust, 8-bit Main 4:2:0, `hvcC`/`av1C` sample entries). Đăng ký `hevc_factory`/`av1_factory` trước ProRes; `has_builtin_encoder()` = true → `Format::Hevc`/`Av1` luôn available (software baseline; NVENC/VideoToolbox chèn đầu danh sách thử trước).
+  - UI Export: hiện hardware-encoding toggle cho HEVC/AV1 (Auto = hardware trước, Off = software), cho phép CRF (ConstantQp), two-pass vẫn H.264-only; nhãn "Built-in software".
+  - Sửa blast radius: nvenc/vt factory tôn trọng `HardwareEncoding::Off`, cập nhật 4 test (`nvenc_hevc_probe`, `nvenc_hevc_export`, `hardware_encode`, `export_ui`). Bump workspace `0.1.0 → 0.2.0` (MINOR, keyframes add-only tương thích ngược).
+
 - **2026-12-31 (Phase 4.5/4.6/4.7 + Phase 5.1/5.5: Keyframe, `KeyframeCurve`, Auto Cut Silence & Ẩn `Effects` Cũ):**
   - Thêm `KeyframeTrack`/`KeyframePoint`/`NodeKeyframeSet` (`crates/node-graph-core/src/keyframe.rs`, 6 chế độ nội suy: Hold/Linear/EaseIn/EaseOut/EaseInOut/Smooth Catmull-Rom) và Node **`DarkNode::KeyframeCurve`** xuất tín hiệu `Scalar` theo thời gian (chế độ `Absolute` / `Normalized01`, loop-repeat), đăng ký trong menu Add Node (snarl + ui-egui).
   - Thêm `NodeGraphDoc.keyframes: BTreeMap<usize, NodeKeyframeSet>` (`#[serde(default)]`, dot-notation `position.x`/`scale`/`opacity`...) và `apply_keyframe_overrides` ghi đè tham số `Transform2D`/`Text`/`Shape`/`Blend`/`CropMask`/`Blur`/`ColorGrade`/`Distort` — áp ở **cả CPU (`eval_doc_with_video_input`) lẫn GPU (`gpu_plan::compile_chain_ops`)**.
