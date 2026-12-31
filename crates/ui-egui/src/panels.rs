@@ -151,6 +151,10 @@ pub fn show(app: &mut FilmcraftApp, ui: &mut egui::Ui, p: PanelKind, rect: Rect)
         PanelKind::Timeline => timeline::show(app, ui, rect),
         PanelKind::Project => project::show(app, ui, rect),
         PanelKind::Tools => tools::show(app, ui, rect),
+        // The legacy video Effects / Effect Controls panels (master plan 4.7/5.5) are replaced by
+        // the Node Graph and the Node Preset library: they are gone from the default workspaces and
+        // the Window menu, but their render arms stay so the Audio FX and transitions they host
+        // (and saved workspaces that still hold them) keep working until Phase 5 completes.
         PanelKind::Effects => effects::show(app, ui, rect),
         PanelKind::EffectControls => effect_controls::show(app, ui, rect),
         PanelKind::NodeGraph => node_graph::show(app, ui, rect),

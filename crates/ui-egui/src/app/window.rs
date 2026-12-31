@@ -93,7 +93,6 @@ impl FilmcraftApp {
                     .unwrap_or(PanelKind::Program),
                 PanelKind::LumetriColor | PanelKind::EssentialGraphics | PanelKind::EssentialSound | PanelKind::Properties => PanelKind::Program,
                 PanelKind::Source
-                | PanelKind::EffectControls
                 | PanelKind::AudioClipMixer
                 | PanelKind::Metadata
                 | PanelKind::LumetriScopes

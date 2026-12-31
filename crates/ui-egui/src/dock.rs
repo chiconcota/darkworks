@@ -125,6 +125,13 @@ impl PanelKind {
         }
         Self::ALL.iter().copied().find(|p| format!("{p:?}").to_ascii_lowercase() == n || p.title().to_ascii_lowercase().replace(' ', "") == n)
     }
+    /// Whether this is the legacy video-effects workflow being replaced by the Node Graph and the
+    /// Node Preset library (master plan 4.7/5.5). The panels stay usable in saved workspaces and
+    /// through automation, but they are no longer offered in the Window menu or the default
+    /// workspaces; the Audio FX and transitions they host remain until Phase 5 completes.
+    pub fn is_legacy_video_effects(self) -> bool {
+        matches!(self, PanelKind::Effects | PanelKind::EffectControls)
+    }
     /// Window-menu shortcut (Premiere: Shift+1..9).
     pub fn window_shortcut(self) -> Option<&'static str> {
         match self {
@@ -132,9 +139,7 @@ impl PanelKind {
             PanelKind::Source => Some("Shift+2"),
             PanelKind::Timeline => Some("Shift+3"),
             PanelKind::Program => Some("Shift+4"),
-            PanelKind::EffectControls => Some("Shift+5"),
             PanelKind::AudioClipMixer => Some("Shift+9"),
-            PanelKind::Effects => Some("Shift+7"),
             PanelKind::MediaBrowser => Some("Shift+8"),
             PanelKind::AudioTrackMixer => Some("Shift+6"),
             _ => None,
@@ -457,8 +462,8 @@ fn workspace_root(name: &str) -> Node<PanelKind> {
             Ratio(0.52),
             hsplit(
                 Ratio(0.46),
-                tabs(&[Project, MediaBrowser, Libraries, Info, Effects, Markers, History], 0),
-                hsplit(Ratio(0.5), tabs(&[Source, EffectControls, AudioClipMixer, Metadata], 0), tabs(&[Program], 0)),
+                tabs(&[Project, MediaBrowser, Libraries, Info, Markers, History], 0),
+                hsplit(Ratio(0.5), tabs(&[Source, NodeGraph, AudioClipMixer, Metadata], 0), tabs(&[Program], 0)),
             ),
             bottom_editing(),
         ),
@@ -466,10 +471,10 @@ fn workspace_root(name: &str) -> Node<PanelKind> {
             Ratio(0.79),
             vsplit(
                 Ratio(0.58),
-                hsplit(Ratio(0.42), tabs(&[LumetriScopes, Source, EffectControls], 0), tabs(&[Program], 0)),
+                hsplit(Ratio(0.42), tabs(&[LumetriScopes, Source, NodeGraph], 0), tabs(&[Program], 0)),
                 hsplit(Ratio(0.3), tabs(&[Project, Info, Markers, History], 0), bottom_editing()),
             ),
-            tabs(&[LumetriColor, Effects], 0),
+            tabs(&[LumetriColor, NodeLibrary], 0),
         ),
         "Effects" => hsplit(
             Ratio(0.8),
@@ -484,8 +489,8 @@ fn workspace_root(name: &str) -> Node<PanelKind> {
             Ratio(0.8),
             vsplit(
                 Ratio(0.5),
-                hsplit(Ratio(0.5), tabs(&[AudioTrackMixer, Source, AudioClipMixer, EffectControls], 0), tabs(&[Program], 0)),
-                hsplit(Ratio(0.3), tabs(&[Project, MediaBrowser, Effects, Markers, History], 0), bottom_editing()),
+                hsplit(Ratio(0.5), tabs(&[AudioTrackMixer, Source, AudioClipMixer], 0), tabs(&[Program], 0)),
+                hsplit(Ratio(0.3), tabs(&[Project, MediaBrowser, Markers, History], 0), bottom_editing()),
             ),
             tabs(&[EssentialSound, TextToSpeech], 0),
         ),
@@ -493,7 +498,7 @@ fn workspace_root(name: &str) -> Node<PanelKind> {
             Ratio(0.79),
             vsplit(
                 Ratio(0.5),
-                hsplit(Ratio(0.4), tabs(&[Text, Source, EffectControls], 0), tabs(&[Program], 0)),
+                hsplit(Ratio(0.4), tabs(&[Text, Source], 0), tabs(&[Program], 0)),
                 hsplit(Ratio(0.3), tabs(&[Project, MediaBrowser, Libraries], 0), bottom_editing()),
             ),
             tabs(&[EssentialGraphics, Properties], 0),
@@ -506,8 +511,8 @@ fn workspace_root(name: &str) -> Node<PanelKind> {
                 Ratio(0.5),
                 hsplit(
                     Ratio(0.5),
-                    tabs(&[Source, EffectControls, AudioClipMixer, Metadata], 0),
-                    tabs(&[Project, MediaBrowser, Effects, Info, Markers, History], 0),
+                    tabs(&[Source, NodeGraph, AudioClipMixer, Metadata], 0),
+                    tabs(&[Project, MediaBrowser, Info, Markers, History], 0),
                 ),
                 bottom_editing(),
             ),
@@ -517,10 +522,10 @@ fn workspace_root(name: &str) -> Node<PanelKind> {
             Ratio(0.5),
             hsplit(
                 Ratio(0.5),
-                tabs(&[Source, EffectControls, AudioClipMixer, Metadata, LumetriScopes, Text], 0),
+                tabs(&[Source, NodeGraph, AudioClipMixer, Metadata, LumetriScopes, Text], 0),
                 hsplit(Ratio(0.6), tabs(&[Program], 0), tabs(&[LumetriColor, EssentialGraphics, EssentialSound, TextToSpeech, Properties, AudioTrackMixer], 0)),
             ),
-            hsplit(Ratio(0.26), tabs(&[Project, NodeLibrary, MediaBrowser, Libraries, Info, Effects, Markers, History], 0), bottom_editing()),
+            hsplit(Ratio(0.26), tabs(&[Project, NodeLibrary, MediaBrowser, Libraries, Info, Markers, History], 0), bottom_editing()),
         ),
         // Editing (default), Learning, Review — Premiere 26 factory layout:
         // top: Source group | Program | Properties; bottom: Project group | Tools | Timeline | Meters.
@@ -528,10 +533,10 @@ fn workspace_root(name: &str) -> Node<PanelKind> {
             Ratio(0.57),
             hsplit(
                 Ratio(0.72),
-                hsplit(Ratio(0.5), tabs(&[Source, EffectControls, NodeGraph, AudioClipMixer, Metadata], 0), tabs(&[Program], 0)),
+                hsplit(Ratio(0.5), tabs(&[Source, NodeGraph, AudioClipMixer, Metadata], 0), tabs(&[Program], 0)),
                 tabs(&[Properties, EssentialGraphics, Text], 0),
             ),
-            hsplit(Ratio(0.29), tabs(&[Project, NodeLibrary, MediaBrowser, Libraries, Info, Effects, Markers, History], 0), bottom_editing()),
+            hsplit(Ratio(0.29), tabs(&[Project, NodeLibrary, MediaBrowser, Libraries, Info, Markers, History], 0), bottom_editing()),
         ),
     }
 }
@@ -852,6 +857,17 @@ mod tests {
         }
     }
 
+    /// The default (launch) workspace leads to the Node Graph and the Node Preset library instead
+    /// of the legacy video Effects / Effect Controls panels (master plan 4.7/5.5).
+    #[test]
+    fn default_workspace_uses_node_graph_and_presets_not_legacy_effects() {
+        let d = workspace("Editing");
+        assert!(d.contains(&PanelKind::NodeGraph), "the default workspace keeps the Node Graph");
+        assert!(d.contains(&PanelKind::NodeLibrary), "the default workspace keeps the Node Preset library");
+        assert!(!d.contains(&PanelKind::Effects), "the legacy Effects panel is out of the default workspace");
+        assert!(!d.contains(&PanelKind::EffectControls), "the legacy Effect Controls panel is out of the default workspace");
+    }
+
     /// The fixed sizes of a tree's splits, depth first.
     fn fixed_splits(node: &Node<PanelKind>) -> Vec<SplitSize> {
         match node {
@@ -1006,14 +1022,14 @@ mod tests {
 
         // A floating window split in two has no earlier form: those versions use the default.
         let mut split = layout.clone();
-        split.apply(Action::Float { panel: PanelKind::Effects, rect: [400.0, 20.0, 300.0, 200.0] }).unwrap();
-        let window = split.floating.iter().position(|w| w.contains(&PanelKind::Effects)).unwrap();
-        let effects = split.floating.remove(window);
+        split.apply(Action::Float { panel: PanelKind::Markers, rect: [400.0, 20.0, 300.0, 200.0] }).unwrap();
+        let window = split.floating.iter().position(|w| w.contains(&PanelKind::Markers)).unwrap();
+        let markers = split.floating.remove(window);
         split.floating[0].root = Node::Split {
             axis: SplitAxis::Vertical,
             size: SplitSize::Ratio(0.5),
             first: Box::new(split.floating[0].root.clone()),
-            second: Box::new(effects.root),
+            second: Box::new(markers.root),
         };
         assert_eq!(read(&split), (None, vec![]));
     }

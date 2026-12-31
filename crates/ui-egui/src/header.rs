@@ -94,7 +94,8 @@ pub fn show(app: &mut FilmcraftApp, ui: &mut egui::Ui, rect: Rect) {
         app.ui.status = tl!("Master volume: use the Audio Track Mixer").into();
     }
     if btn(ui, Icon::Search, "search", tl!("Search"), app).clicked() {
-        app.show_panel(crate::dock::PanelKind::Effects);
+        // The legacy Effects panel is replaced by the Node Preset library (master plan 4.7/5.5).
+        app.show_panel(crate::dock::PanelKind::NodeLibrary);
     }
     if btn(ui, Icon::Bell, "notifications", tl!("Progress"), app).clicked() {
         app.ui.mode = Mode::Export;

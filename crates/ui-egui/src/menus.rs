@@ -1064,6 +1064,12 @@ pub fn menu_items_for(session: &filmcraft_engine::Session) -> Vec<MenuItem> {
         });
     }
     for p in PanelKind::ALL {
+        // The legacy video Effects / Effect Controls panels are replaced by the Node Graph and the
+        // Node Preset library (master plan 4.7/5.5): they stay openable through automation and in
+        // saved workspaces, but they are no longer offered in the Window menu.
+        if p.is_legacy_video_effects() {
+            continue;
+        }
         out.push(MenuItem {
             id: panel_command_id(p),
             label: p.title().into(),
