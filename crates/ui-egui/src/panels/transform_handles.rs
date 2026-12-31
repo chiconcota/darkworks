@@ -530,6 +530,14 @@ pub fn monitor_overlay(app: &mut FilmcraftApp, ui: &mut egui::Ui, pic: Rect, fra
     if app.ui.tool != Tool::Selection || app.ui.mask_pen.is_some() {
         return;
     }
+    // Task 4.7: nếu clip được chọn có node Transform2D, dùng box của node (node graph là đường
+    // dữ liệu chính, thay thế effect legacy) thay cho box Motion/Transform của EffectInstance.
+    if let Some(&clip) = app.session.state.selection.first()
+        && crate::panels::transform_node::node_transform2d(app, clip).is_some()
+    {
+        crate::panels::transform_node::monitor_overlay(app, ui, pic, frame);
+        return;
+    }
     let mut actions: Vec<(String, Value)> = Vec::new();
     let id = egui::Id::unique("program-transform");
     let drag_id = id.with("drag");

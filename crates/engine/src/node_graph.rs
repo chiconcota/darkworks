@@ -462,6 +462,7 @@ pub fn commands() -> Vec<CommandSpec> {
             named: crate::commands::NamedKeys::NONE,
         },
         crate::node_graph_presets::command(),
+        crate::node_graph_params::command(),
     ]
 }
 
