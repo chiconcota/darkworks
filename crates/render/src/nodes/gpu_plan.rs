@@ -267,16 +267,28 @@ fn compile_chain_ops(
 
     for &id in chain {
         let entry = doc.node(id)?;
-        match &entry.node {
-            DarkNode::Keyer { .. } => color::push_keyer_gpu_op(&entry.node, px_scale, &mut ops)?,
+        // Task 4.5: áp keyframe tham số (nếu có) trước khi biên dịch FxOp GPU, để
+        // preview GPU hiển thị đúng giá trị đã keyframe tại playhead.
+        let mut keyframed: Option<DarkNode> = None;
+        if let Some(kfs) = doc.keyframes.get(&id) {
+            if !kfs.is_empty() {
+                let mut n = entry.node.clone();
+                if darkworks_node_graph_core::apply_keyframe_overrides(&mut n, kfs, time_sec) {
+                    keyframed = Some(n);
+                }
+            }
+        }
+        let node_ref: &DarkNode = keyframed.as_ref().unwrap_or(&entry.node);
+        match node_ref {
+            DarkNode::Keyer { .. } => color::push_keyer_gpu_op(node_ref, px_scale, &mut ops)?,
             DarkNode::ColorGrade { .. } => {
-                color::push_color_grade_gpu_ops(doc, &sig_ctx, id, &entry.node, [lw, lh], &mut ops);
+                color::push_color_grade_gpu_ops(doc, &sig_ctx, id, node_ref, [lw, lh], &mut ops);
             }
             DarkNode::BlurSharpen { .. } => blur_distort::push_blur_gpu_ops(
                 doc,
                 &sig_ctx,
                 id,
-                &entry.node,
+                node_ref,
                 [lw, lh],
                 px_scale,
                 &mut ops,
@@ -285,20 +297,20 @@ fn compile_chain_ops(
                 doc,
                 &sig_ctx,
                 id,
-                &entry.node,
+                node_ref,
                 [lw, lh],
                 (px_scale, time_sec),
                 &mut ops,
             )?,
             DarkNode::CropMask { .. } => {
-                transform_blend::push_crop_gpu_op(&entry.node, [lw, lh], px_scale, &mut ops);
+                transform_blend::push_crop_gpu_op(node_ref, [lw, lh], px_scale, &mut ops);
             }
             DarkNode::Transform2D { .. } => {
                 transform_blend::push_transform_gpu_ops(
                     doc,
                     &sig_ctx,
                     id,
-                    &entry.node,
+                    node_ref,
                     [lw, lh],
                     [sx, sy],
                     &mut ops,
