@@ -8,7 +8,7 @@
 ---
 
 ## 1. THÔNG TIN NHÁNH GIT & TRẠNG THÁI HIỆN TẠI
-- **Nhánh Git:** `main`, base `a3f84eb` (v0.3.0). Phiên 2027-01-01 đã commit + push lên `origin/main` bản **v0.4.0** (bump MINOR `0.3.0 → 0.4.0`: thêm crate + lệnh mới tương thích ngược).
+- **Nhánh Git:** `main`, commit `2c8267c` (`feat(workflow): separate Workflow / Automation Graph …`), base `a3f84eb` (v0.3.0). Đã **push lên `origin/main`** bản **v0.4.0** (bump MINOR `0.3.0 → 0.4.0`: thêm crate + lệnh mới tương thích ngược; chưa tạo tag/GitHub Release).
 - **Môi trường:** Linux x86_64, Pure Rust (`wgpu` + `egui` 0.37 + `egui_snarl` + `vello_cpu` 0.2 + `cosmic-text` 0.19).
 - **Trạng thái kiểm toán cuối phiên:**
   - `cargo check --workspace --all-targets`: **PASS** (chỉ warning manifest có sẵn `filmcraft-text` unused dep `filmcraft-color`).
