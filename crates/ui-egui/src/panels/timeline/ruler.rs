@@ -90,6 +90,18 @@ pub(super) fn draw_top(app: &mut FilmcraftApp, ui: &mut egui::Ui, rect: Rect, se
         }
         x += 30.0;
     }
+    // compact "⚙ Workflows" menu: run a workflow preset from the library in one click
+    let wf_rect = Rect::from_min_size(pos2(x, y), vec2(96.0, 28.0));
+    let wf_resp = ui.interact(wf_rect, egui::Id::unique("tl-workflows"), Sense::click()).on_hover_text("Workflows");
+    app.auto.add("timeline.workflows", wf_rect, "Workflows");
+    if wf_resp.hovered() {
+        p.rect_filled(wf_rect, 4.0, t.hover);
+    }
+    p.text(wf_rect.center(), Align2::CENTER_CENTER, "⚙ Workflows", Tokens::ui(11.0), t.text);
+    if wf_resp.clicked() {
+        let _ = crate::panels::workflow_graph::state::refresh_toolbar_list(app, ui.ctx());
+    }
+    egui::Popup::menu(&wf_resp).close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside).show(|ui| workflows_menu(app, ui));
     // ----- ruler: markers row · labels · ticks · 2 pt render bar
     let clip = p.with_clip_rect(ruler);
     let label_y = ruler.min.y + 24.0;
@@ -230,6 +242,34 @@ fn draw_markers(app: &mut FilmcraftApp, ui: &egui::Ui, clip: &egui::Painter, lay
             egui::Tooltip::always_open(ui.ctx().clone(), ui.layer_id(), egui::Id::unique(("mk", m.id.0)), egui::PopupAnchor::Pointer).show(|ui| {
                 ui.label(&m.name);
             });
+        }
+    }
+}
+
+/// The "⚙ Workflows" menu from the ruler toolbar: every workflow from `workflow.list` (cached in
+/// egui temp memory, refreshed when the menu opens). One click runs it with `workflow.runPreset`.
+fn workflows_menu(app: &mut FilmcraftApp, ui: &mut egui::Ui) {
+    let list = crate::panels::workflow_graph::state::cached_list(ui.ctx());
+    ui.label(egui::RichText::new("⚙ Workflows").strong());
+    ui.separator();
+    if list.is_empty() {
+        ui.label("Chưa có workflow nào (mở tab Workflow Graph để tạo mới)");
+        return;
+    }
+    for item in list {
+        let resp = ui
+            .button(format!("{} ({} node)", item.name, item.nodes))
+            .on_hover_text(format!("{}\nid: {}", item.description, item.id));
+        app.auto.add(&format!("timeline.workflows.{}", item.id), resp.rect, &item.name);
+        if resp.clicked() {
+            match app.session.execute("workflow.runPreset", json!({ "id": item.id })) {
+                Ok(v) => {
+                    let steps = v["steps"].as_array().map_or(0, Vec::len);
+                    app.ui.status = format!("✔ Đã chạy workflow '{}' ({steps} bước)", item.name);
+                }
+                Err(e) => app.ui.status = format!("✖ Workflow '{}' thất bại: {e}", item.name),
+            }
+            ui.close();
         }
     }
 }

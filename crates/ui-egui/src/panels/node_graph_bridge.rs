@@ -4,7 +4,6 @@ use darkworks_node_graph::node_controls::{
     NodeEyedropperActive, NodeEyedropperRequest, eyedropper_active_id, eyedropper_request_id,
 };
 use darkworks_node_graph::{DarkNode, NodeDataType, doc_from_snarl, snarl_from_doc};
-use darkworks_node_graph_core::ActionScope;
 use egui::{Color32, RichText, Ui};
 use filmcraft_engine::project::ClipId;
 use serde_json::json;
@@ -186,57 +185,9 @@ fn create_overlay_clip(app: &mut FilmcraftApp, state: &mut NodeGraphState) {
     }
 }
 
-fn scope_str(scope: ActionScope) -> &'static str {
-    match scope {
-        ActionScope::MarkedInOut => "MarkedInOut",
-        ActionScope::SelectedClips => "SelectedClips",
-        ActionScope::TrackV1 => "TrackV1",
-        ActionScope::TrackV2 => "TrackV2",
-        ActionScope::AllTracks => "AllTracks",
-    }
-}
-
-/// Xử lý nút `[ ▶ RUN WORKFLOW ]` trên `ActionNode` và tự động đồng bộ chỉnh sửa live xuống Clip đang gắn.
+/// Tự động đồng bộ chỉnh sửa live xuống Clip đang gắn (chỉ đẩy khi nhả chuột để không spam Undo).
+/// ActionNode đã deprecated (dùng Workflow Graph riêng), nên hàm này chỉ còn live sync.
 pub fn process_action_nodes_and_live_sync(app: &mut FilmcraftApp, ui: &Ui, state: &mut NodeGraphState) {
-    // 1. Kích hoạt ActionNode nếu vừa bấm [ ▶ RUN WORKFLOW ]
-    let mut triggered_action: Option<(ActionScope, String)> = None;
-    for (_, node) in state.snarl.nodes_ids_data_mut() {
-        if let DarkNode::ActionNode {
-            name,
-            scope,
-            is_running,
-        } = &mut node.value
-            && *is_running
-        {
-            *is_running = false;
-            triggered_action = Some((*scope, name.clone()));
-            break;
-        }
-    }
-    if let Some((scope, name)) = triggered_action {
-        let doc = doc_from_snarl(&state.snarl, &state.groups, &state.custom_titles);
-        if let Ok(graph_json) = serde_json::to_value(&doc) {
-            match app.session.execute(
-                "nodeGraph.applyScope",
-                json!({ "scope": scope_str(scope), "name": name, "graph": graph_json }),
-            ) {
-                Ok(res) => {
-                    if let Some(cid) = res.get("clip").and_then(|v| v.as_u64()).map(ClipId) {
-                        state.bound_clip_id = Some(cid);
-                        state.bound_clip_name = name.clone();
-                        state.last_observed_selection = Some(cid);
-                        state.last_synced_doc = Some(doc);
-                    }
-                    state.status_message = format!("✔ ActionNode '{name}' đã chạy cho phạm vi {scope:?}");
-                }
-                Err(e) => {
-                    state.status_message = format!("✖ ActionNode lỗi: {e}");
-                }
-            }
-        }
-    }
-
-    // 2. Live sync khi chỉnh sửa đồ thị đang gắn với 1 Clip (chỉ đẩy khi nhả chuột để không spam Undo)
     let pointer_down = ui.input(|i| i.pointer.any_down());
     if !pointer_down
         && let Some(bound_id) = state.bound_clip_id

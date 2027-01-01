@@ -33,6 +33,7 @@ use serde_json::Value;
 const LAYERS: &[(&str, u8)] = &[
     ("testkit", 0),
     ("darkworks-node-graph-core", 0),
+    ("darkworks-workflow-core", 0),
     ("time", 0),
     ("geom", 0),
     ("color", 0),
@@ -63,6 +64,7 @@ const LAYERS: &[(&str, u8)] = &[
     ("tts-text", 2),
     ("interchange", 2),
     ("render", 3),
+    ("canvas", 3),
     ("gpu", 3),
     ("golden", 3),
     ("scopes", 3),
@@ -84,7 +86,7 @@ const LAYERS: &[(&str, u8)] = &[
 ];
 
 /// L0 crates that are not codecs/containers (no `bitstream`-only restriction).
-const L0_FOUNDATION: &[&str] = &["time", "geom", "color", "bitstream", "testkit", "darkworks-node-graph-core"];
+const L0_FOUNDATION: &[&str] = &["time", "geom", "color", "bitstream", "testkit", "darkworks-node-graph-core", "darkworks-workflow-core"];
 
 /// Allowed same-layer edges (from, to).
 const SAME_LAYER: &[(&str, &str)] = &[
@@ -94,6 +96,7 @@ const SAME_LAYER: &[(&str, &str)] = &[
     ("effects", "keyframe"),
     ("audio", "keyframe"),
     ("playback", "render"),
+    ("render", "canvas"),
     ("playback", "gpu"),
     ("export", "render"),
     ("scopes", "gpu"),

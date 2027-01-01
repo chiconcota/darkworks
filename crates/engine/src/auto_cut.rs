@@ -21,6 +21,11 @@ const DEFAULT_PADDING_SEC: f64 = 0.1;
 /// Cửa sổ phân tích RMS (miligiây). Cửa sổ nhỏ cho độ phân giải biên tốt hơn.
 const WINDOW_MS: usize = 10;
 
+/// Số mẫu trong một cửa sổ phân tích RMS (tối thiểu 32 mẫu để ổn định với sample rate thấp).
+pub(crate) fn window_samples(sr: u32) -> usize {
+    ((sr as usize * WINDOW_MS) / 1000).max(32)
+}
+
 /// Đọc tham số f64 với giá trị mặc định (giới hạn trong khoảng hợp lệ).
 fn param_f64(p: &Value, key: &str, default: f64, lo: f64, hi: f64) -> f64 {
     p.get(key).and_then(Value::as_f64).unwrap_or(default).clamp(lo, hi)
@@ -38,7 +43,7 @@ fn scan_loudness_db(
     };
     let provider = s.media.provider(s.project.clone(), s.services.clone());
     let total_samples = total.to_units_floor(i64::from(sr));
-    let win = ((sr as usize * WINDOW_MS) / 1000).max(32);
+    let win = window_samples(sr);
     let mut db_per_win: Vec<f32> = Vec::new();
     let mut pos: i64 = 0;
     while pos < total_samples {
@@ -52,7 +57,9 @@ fn scan_loudness_db(
 }
 
 /// Gom các khoảng im lặng (sau khi thêm đệm) thành danh sách `TimeRange` không chồng lấn.
-fn silence_cuts(
+///
+/// Dùng chung cho `timeline.autoCutSilence` và node `SilenceDetector` của Workflow Graph.
+pub(crate) fn silence_cuts_from_db(
     db_per_win: &[f32],
     threshold_db: f32,
     min_silence: Tick,
@@ -127,8 +134,8 @@ pub fn auto_cut(s: &mut Session, p: &Value) -> Result<Value, EngineError> {
 
     // Quét read-only trước (không cần undo); sau đó áp edit trong 1 bước undo.
     let db_per_win = scan_loudness_db(s, seq_id, total, sr);
-    let win = ((sr as usize * WINDOW_MS) / 1000).max(32);
-    let cuts = silence_cuts(&db_per_win, threshold_db, min_silence, padding, sr, win);
+    let win = window_samples(sr);
+    let cuts = silence_cuts_from_db(&db_per_win, threshold_db, min_silence, padding, sr, win);
     if cuts.is_empty() {
         return Ok(json!({ "removed_seconds": 0.0, "cuts": 0 }));
     }
@@ -150,10 +157,10 @@ mod tests {
 
     #[test]
     fn silence_cuts_finds_and_pads_gap() {
-        // sr=1000, win=10 samples => mỗi cửa sổ = 10ms.
-        let sr = 1000u32;
-        let win = (sr as usize * WINDOW_MS) / 1000;
-        assert_eq!(win, 10);
+        // sr=3200, win=32 samples => mỗi cửa sổ = 10ms.
+        let sr = 3200u32;
+        let win = window_samples(sr);
+        assert_eq!(win, 32);
         // 20 cửa sổ = 200ms; cửa sổ 5..12 im lặng (-60dB), còn lại ồn (0dB).
         let mut db = vec![0.0f32; 20];
         for d in &mut db[5..12] {
@@ -161,7 +168,7 @@ mod tests {
         }
         let min_silence = Tick::from_seconds_f64(0.05);
         let padding = Tick::from_seconds_f64(0.01);
-        let cuts = silence_cuts(&db, -40.0, min_silence, padding, sr, win);
+        let cuts = silence_cuts_from_db(&db, -40.0, min_silence, padding, sr, win);
         assert_eq!(cuts.len(), 1);
         // span [50ms,120ms]; padding 10ms mỗi bên => [60ms,110ms].
         let c = &cuts[0];
@@ -171,21 +178,21 @@ mod tests {
 
     #[test]
     fn silence_cuts_ignores_short_gaps() {
-        let sr = 1000u32;
-        let win = (sr as usize * WINDOW_MS) / 1000;
+        let sr = 3200u32;
+        let win = window_samples(sr);
         // Khoảng im lặng chỉ 3 cửa sổ = 30ms < min_silence 50ms => không cắt.
         let mut db = vec![0.0f32; 20];
         for d in &mut db[5..8] {
             *d = -60.0;
         }
-        let cuts = silence_cuts(&db, -40.0, Tick::from_seconds_f64(0.05), Tick::ZERO, sr, win);
+        let cuts = silence_cuts_from_db(&db, -40.0, Tick::from_seconds_f64(0.05), Tick::ZERO, sr, win);
         assert!(cuts.is_empty());
     }
 
     #[test]
     fn silence_cuts_merges_adjacent_with_padding() {
-        let sr = 1000u32;
-        let win = (sr as usize * WINDOW_MS) / 1000;
+        let sr = 3200u32;
+        let win = window_samples(sr);
         // Hai khoảng im lặng cách nhau 1 cửa sổ (10ms); padding 10ms mỗi bên chạm nhau.
         let mut db = vec![0.0f32; 30];
         for d in &mut db[5..10] {
@@ -195,7 +202,7 @@ mod tests {
             *d = -60.0;
         }
         let padding = Tick::from_seconds_f64(0.010);
-        let cuts = silence_cuts(&db, -40.0, Tick::from_seconds_f64(0.05), padding, sr, win);
+        let cuts = silence_cuts_from_db(&db, -40.0, Tick::from_seconds_f64(0.05), padding, sr, win);
         // Hai khoảng gộp thành một (chồng lấn sau đệm).
         assert_eq!(cuts.len(), 1);
     }

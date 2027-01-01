@@ -1,0 +1,23 @@
+{
+  "format": "darkworks.workflow",
+  "version": 1,
+  "id": "add_text_clip",
+  "name": "Add Text Clip",
+  "description": "Thêm clip chữ \"Title\" tại giây 0 dài 5 giây",
+  "doc": {
+    "nodes": [
+      {
+        "id": 0,
+        "pos": [120.0, 160.0],
+        "node": {
+          "AddTextClip": {
+            "text": "Title",
+            "start_sec": 0.0,
+            "duration_sec": 5.0
+          }
+        }
+      }
+    ],
+    "wires": []
+  }
+}

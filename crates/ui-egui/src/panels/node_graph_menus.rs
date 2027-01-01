@@ -1,8 +1,8 @@
 //! Thanh menu Thêm Node và Tải Preset cho Node Graph Panel.
 
 use darkworks_node_graph::{
-    ActionScope, AudioBand, BlendMode, BlurType, DarkNode, DistortType, NodeDataType, ShapeType,
-    TimeMode, TransitionType,
+    AudioBand, BlendMode, BlurType, DarkNode, DistortType, NodeDataType, ShapeType, TimeMode,
+    TransitionType,
 };
 use egui::{Pos2, Ui};
 
@@ -98,15 +98,6 @@ pub fn render_add_node_menu(ui: &mut Ui, state: &mut NodeGraphState) {
         if ui.button("📈 Keyframe Curve").clicked() {
             state.push_undo();
             state.snarl.insert_node(Pos2::new(200.0, 100.0), DarkNode::default_keyframe_curve());
-            ui.close();
-        }
-        if ui.button("⚡ Action Node").clicked() {
-            state.push_undo();
-            state.snarl.insert_node(Pos2::new(250.0, 100.0), DarkNode::ActionNode {
-                name: "Batch Ripple Cut".to_string(),
-                scope: ActionScope::MarkedInOut,
-                is_running: false,
-            });
             ui.close();
         }
 

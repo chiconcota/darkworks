@@ -31,6 +31,7 @@ egui = { workspace = true }
 egui_extras = { workspace = true }
 darkworks-node-graph-core = { workspace = true }
 darkworks-node-graph = { workspace = true }
+darkworks-workflow-core = { workspace = true }
 egui-snarl = { workspace = true }
 eframe = { workspace = true, features = ["default_fonts", "wgpu", "accesskit", "clipboard"] }
 serde = { workspace = true }

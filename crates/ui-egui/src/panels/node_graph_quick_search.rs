@@ -1,8 +1,8 @@
 //! Quick Search Popup (`Tab`) ngay trên Canvas Node Graph để chèn nhanh Atomic Nodes & Presets.
 
 use darkworks_node_graph::{
-    ActionScope, AudioBand, BlendMode, BlurType, DarkNode, DistortType, NodeDataType, ShapeType,
-    TimeMode, TransitionType,
+    AudioBand, BlendMode, BlurType, DarkNode, DistortType, NodeDataType, ShapeType, TimeMode,
+    TransitionType,
 };
 use darkworks_node_graph_core::PresetCatalogEntry;
 use egui::{Color32, Key, Pos2, RichText, Ui, pos2, vec2};
@@ -129,17 +129,6 @@ fn atomic_catalog() -> Vec<QuickSearchItem<'static>> {
             title: "Audio Reactor (Beat-Sync)",
             subtitle: "RMS Peak, Threshold, Offset, Causal Decay & Shake Out",
             build: || DarkNode::default_audio_reactor(AudioBand::Bass, 1.5, 0.2),
-        },
-        QuickSearchItem::Atomic {
-            badge: "NODE",
-            badge_color: c_sig(),
-            title: "Action Node",
-            subtitle: "Áp đồ thị hàng loạt theo ApplyScope",
-            build: || DarkNode::ActionNode {
-                name: "Batch Apply".to_string(),
-                scope: ActionScope::MarkedInOut,
-                is_running: false,
-            },
         },
         QuickSearchItem::Atomic {
             badge: "NODE",

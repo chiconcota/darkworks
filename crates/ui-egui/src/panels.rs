@@ -40,6 +40,7 @@ pub mod node_graph_menus;
 pub mod node_graph_presets;
 pub mod node_graph_quick_search;
 pub mod node_graph_thumb_cache;
+pub mod workflow_graph;
 pub mod notes;
 pub mod panel_state;
 pub mod presets;
@@ -159,6 +160,7 @@ pub fn show(app: &mut FilmcraftApp, ui: &mut egui::Ui, p: PanelKind, rect: Rect)
         PanelKind::Effects => effects::show(app, ui, rect),
         PanelKind::EffectControls => effect_controls::show(app, ui, rect),
         PanelKind::NodeGraph => node_graph::show(app, ui, rect),
+        PanelKind::WorkflowGraph => workflow_graph::show(app, ui, rect),
         PanelKind::NodeLibrary => node_graph_browser::show_panel(app, ui, rect),
         PanelKind::AudioMeters => meters::show(app, ui, rect),
         PanelKind::LumetriColor => lumetri::show(app, ui, rect),

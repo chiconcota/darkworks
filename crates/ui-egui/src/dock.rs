@@ -23,6 +23,7 @@ pub enum PanelKind {
     Source,
     EffectControls,
     NodeGraph,
+    WorkflowGraph,
     NodeLibrary,
     AudioClipMixer,
     Metadata,
@@ -46,7 +47,7 @@ pub enum PanelKind {
 }
 
 impl PanelKind {
-    pub const ALL: [PanelKind; 30] = [
+    pub const ALL: [PanelKind; 31] = [
         PanelKind::Project,
         PanelKind::MediaBrowser,
         PanelKind::Libraries,
@@ -57,6 +58,7 @@ impl PanelKind {
         PanelKind::Source,
         PanelKind::EffectControls,
         PanelKind::NodeGraph,
+        PanelKind::WorkflowGraph,
         PanelKind::NodeLibrary,
         PanelKind::AudioClipMixer,
         PanelKind::Metadata,
@@ -90,6 +92,7 @@ impl PanelKind {
             PanelKind::Source => "Source",
             PanelKind::EffectControls => "Effect Controls",
             PanelKind::NodeGraph => "Node Graph",
+            PanelKind::WorkflowGraph => "Workflow Graph",
             PanelKind::NodeLibrary => "Nodes & Presets",
             PanelKind::AudioClipMixer => "Audio Clip Mixer",
             PanelKind::Metadata => "Metadata",
@@ -522,7 +525,7 @@ fn workspace_root(name: &str) -> Node<PanelKind> {
             Ratio(0.5),
             hsplit(
                 Ratio(0.5),
-                tabs(&[Source, NodeGraph, AudioClipMixer, Metadata, LumetriScopes, Text], 0),
+                tabs(&[Source, NodeGraph, WorkflowGraph, AudioClipMixer, Metadata, LumetriScopes, Text], 0),
                 hsplit(Ratio(0.6), tabs(&[Program], 0), tabs(&[LumetriColor, EssentialGraphics, EssentialSound, TextToSpeech, Properties, AudioTrackMixer], 0)),
             ),
             hsplit(Ratio(0.26), tabs(&[Project, NodeLibrary, MediaBrowser, Libraries, Info, Markers, History], 0), bottom_editing()),
@@ -533,7 +536,7 @@ fn workspace_root(name: &str) -> Node<PanelKind> {
             Ratio(0.57),
             hsplit(
                 Ratio(0.72),
-                hsplit(Ratio(0.5), tabs(&[Source, NodeGraph, AudioClipMixer, Metadata], 0), tabs(&[Program], 0)),
+                hsplit(Ratio(0.5), tabs(&[Source, NodeGraph, WorkflowGraph, AudioClipMixer, Metadata], 0), tabs(&[Program], 0)),
                 tabs(&[Properties, EssentialGraphics, Text], 0),
             ),
             hsplit(Ratio(0.29), tabs(&[Project, NodeLibrary, MediaBrowser, Libraries, Info, Markers, History], 0), bottom_editing()),

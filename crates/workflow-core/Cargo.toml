@@ -1,0 +1,16 @@
+[package]
+name = "darkworks-workflow-core"
+description = "Pure data model and DAG validator for the Darkworks Workflow / Automation Graph (no UI dependencies)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+serde = { workspace = true, features = ["derive"] }
+serde_json = { workspace = true }
+thiserror = { workspace = true }
+darkworks-node-graph-core = { workspace = true }
+
+[lints]
+workspace = true

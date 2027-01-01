@@ -3,8 +3,8 @@
 use egui::{ComboBox, DragValue, Grid, Ui};
 use egui_snarl::NodeId;
 
-use crate::node::{ActionScope, AudioBand, DarkNode, TransitionDirection, TransitionType};
-use crate::node_controls::{btn, color_picker_rgba_ex, drag_val, text_edit_multi};
+use crate::node::{AudioBand, DarkNode, TransitionDirection, TransitionType};
+use crate::node_controls::{color_picker_rgba_ex, drag_val, text_edit_multi};
 use crate::types::NodeDataType;
 
 pub(super) fn render(node_id: NodeId, node: &mut DarkNode, node_ptr: usize, ui: &mut Ui) -> bool {
@@ -132,24 +132,9 @@ pub(super) fn render(node_id: NodeId, node: &mut DarkNode, node_ptr: usize, ui: 
             });
             true
         }
-        DarkNode::ActionNode { is_running, scope, .. } => {
-            Grid::new(("act_grid", node_ptr)).num_columns(2).spacing([8.0, 4.0]).show(ui, |ui| {
-                ui.label("Scope:");
-                ComboBox::from_id_salt(("act_scope", node_ptr))
-                    .selected_text(format!("{scope:?}"))
-                    .show_ui(ui, |ui| {
-                        ui.selectable_value(scope, ActionScope::MarkedInOut, "Marked In/Out");
-                        ui.selectable_value(scope, ActionScope::SelectedClips, "Selected Clips");
-                        ui.selectable_value(scope, ActionScope::TrackV1, "Track V1");
-                        ui.selectable_value(scope, ActionScope::TrackV2, "Track V2");
-                        ui.selectable_value(scope, ActionScope::AllTracks, "All Tracks");
-                    });
-                ui.end_row();
-            });
-            let btn_text = if *is_running { "⏳ Running..." } else { "▶ RUN WORKFLOW" };
-            if btn(ui, btn_text).clicked() {
-                *is_running = !*is_running;
-            }
+        // deprecated: ActionNode is kept only for old project.json (read-only note, no execution)
+        DarkNode::ActionNode { .. } => {
+            ui.label("ActionNode (deprecated) — dùng Workflow Graph riêng");
             true
         }
         DarkNode::StickyNote { content, .. } => {

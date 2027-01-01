@@ -441,6 +441,7 @@ impl SnarlViewer<DarkNode> for DarkworksViewer {
             DarkNode::Transform2D { .. } => 5, // 0: Texture, 1: Pos Mod, 2: Scale Mod, 3: Rot Mod, 4: Opacity Mod
             DarkNode::Blend { .. } => 3,       // 0: Background, 1: Foreground, 2: Mask
             DarkNode::BlackNode { exposed_pins, .. } => exposed_pins.len(),
+            // deprecated: ActionNode is kept only for old project.json
             DarkNode::ActionNode { .. } => 1,
             DarkNode::CustomWgsl { .. } => 2,
             DarkNode::Reroute { .. } => 1,
@@ -471,6 +472,7 @@ impl SnarlViewer<DarkNode> for DarkworksViewer {
             | DarkNode::Canvas2D { .. } => 1,
 
             DarkNode::BlackNode { .. } => 1,
+            // deprecated: ActionNode is kept only for old project.json
             DarkNode::ActionNode { .. } => 1,
         }
     }
@@ -526,6 +528,7 @@ impl SnarlViewer<DarkNode> for DarkworksViewer {
             },
 
             DarkNode::AudioReactor { .. } => ("Audio Track", NodeDataType::AudioFloat),
+            // deprecated: ActionNode is kept only for old project.json
             DarkNode::ActionNode { .. } => ("Trigger In", NodeDataType::ActionFlow),
             DarkNode::CustomWgsl { .. } => match pin.id.input {
                 0 => ("Input", NodeDataType::Texture),
@@ -577,6 +580,7 @@ impl SnarlViewer<DarkNode> for DarkworksViewer {
                 1 => ("Vec2 Out", NodeDataType::Vec2),
                 _ => ("Shake Out", NodeDataType::Scalar),
             },
+            // deprecated: ActionNode is kept only for old project.json
             DarkNode::ActionNode { .. } => ("Flow Out", NodeDataType::ActionFlow),
             DarkNode::Reroute { data_type } => ("Out", *data_type),
             _ => ("Out", NodeDataType::Any),

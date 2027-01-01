@@ -1,0 +1,17 @@
+{
+  "format": "darkworks.workflow",
+  "version": 1,
+  "id": "close_gaps",
+  "name": "Close Gaps",
+  "description": "Ép các clip liền nhau lấp toàn bộ khoảng trống trên sequence",
+  "doc": {
+    "nodes": [
+      {
+        "id": 0,
+        "pos": [120.0, 160.0],
+        "node": "CloseGaps"
+      }
+    ],
+    "wires": []
+  }
+}
